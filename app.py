@@ -14,13 +14,14 @@ import uuid
 import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE, "historico.db"))
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip()
+CLAUDE_KEY = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+CLAUDE_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip()
 
 MANUAL_PADRAO = """TikTok: vertical 9:16, 15 a 45 s. Gancho nos 2 primeiros segundos, humor, linguagem da torcida, texto na tela.
 Instagram Reels: vertical 9:16, 15 a 60 s. Parecido com TikTok, edição mais caprichada.
@@ -209,14 +210,30 @@ PICOS:
 {blocos}"""
 
 
+def chamar_claude(prompt):
+    body = {"model": CLAUDE_MODEL, "max_tokens": 4000, "messages": [{"role": "user", "content": prompt}]}
+    h = {"x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    for tentativa in range(3):
+        r = requests.post("https://api.anthropic.com/v1/messages", json=body, headers=h, timeout=180)
+        if r.status_code in (429, 500, 529) and tentativa < 2:
+            time.sleep(8 * (tentativa + 1))
+            continue
+        if r.status_code != 200:
+            return None, f"O Claude respondeu com erro {r.status_code}: {r.text[:300]}"
+        return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text"), None
+    return None, "O Claude está sobrecarregado. Tente de novo em um minuto."
+
+
 def chamar_ia(prompt):
+    if CLAUDE_KEY:
+        return chamar_claude(prompt)
     if not GEMINI_KEY:
-        return None, "Sem chave de IA configurada no servidor (GEMINI_API_KEY). Os picos foram calculados; copie o texto de entrada e cole numa IA."
+        return None, "Sem chave de IA configurada no servidor (ANTHROPIC_API_KEY ou GEMINI_API_KEY). Os picos foram calculados; copie o texto de entrada e cole numa IA."
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6}}
     for tentativa in range(3):
-        r = requests.post(url, params={"key": GEMINI_KEY}, json=body, timeout=180)
+        r = requests.post(url, headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=180)
         if r.status_code in (429, 500, 503) and tentativa < 2:
             time.sleep(8 * (tentativa + 1))
             continue
@@ -314,12 +331,13 @@ def api_apagar(aid: str):
 
 @app.get("/api/config")
 def api_config():
-    return {"manual": MANUAL_PADRAO, "ia_configurada": bool(GEMINI_KEY), "banco": "supabase" if USA_SUPABASE else "local"}
+    return {"manual": MANUAL_PADRAO, "ia_configurada": bool(GEMINI_KEY or CLAUDE_KEY), "ia": "claude" if CLAUDE_KEY else ("gemini" if GEMINI_KEY else ""), "banco": "supabase" if USA_SUPABASE else "local"}
 
 
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(BASE, "static", "index.html"))
-
-
-app.mount("/static", StaticFiles(directory=os.path.join(BASE, "static")), name="static")
+    # aceita o index.html na raiz ou dentro da pasta static
+    for caminho in (os.path.join(BASE, "index.html"), os.path.join(BASE, "static", "index.html")):
+        if os.path.exists(caminho):
+            return FileResponse(caminho)
+    raise HTTPException(500, "Arquivo index.html não encontrado no servidor.")

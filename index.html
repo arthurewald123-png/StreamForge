@@ -121,7 +121,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmtMin=m=>m>=60?`${Math.floor(m/60)}h${String(m%60).padStart(2,"0")}`:`${m} min`;
 const n=x=>Number(x).toLocaleString("pt-BR");
 
-fetch("/api/config").then(r=>r.json()).then(c=>{$("manual").value=c.manual;$("cfg").textContent=(c.ia_configurada?"IA conectada.":"Atenção: a IA ainda não está configurada no servidor. Os picos funcionam; a parte da IA mostra o texto para colar numa IA.")+(c.banco==="supabase"?" Histórico salvo no Supabase.":" Histórico salvo só no servidor (some se ele reiniciar).")});
+fetch("/api/config").then(r=>r.json()).then(c=>{$("manual").value=c.manual;$("cfg").textContent=(c.ia_configurada?"IA conectada ("+(c.ia==="claude"?"Claude":"Gemini")+").":"Atenção: a IA ainda não está configurada no servidor. Os picos funcionam; a parte da IA mostra o texto para colar numa IA.")+(c.banco==="supabase"?" Histórico salvo no Supabase.":" Histórico salvo só no servidor (some se ele reiniciar).")});
 
 function status(t,kind){$("st").className="status"+(kind==="err"?" err":"");$("st").innerHTML=(kind==="run"?'<span class="spin"></span>':"")+esc(t)}
 async function start(link){
