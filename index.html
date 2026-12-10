@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar do Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f7;--panel:#fff;--ink:#14212b;--muted:#5b6b78;--line:#d9e0e6;--accent:#e8a400;--accent-ink:#3a2a00;--deep:#0f3b4c;--hot:#d2452e;--display:"Barlow Condensed","Arial Narrow",sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d161c;--panel:#142129;--ink:#e6edf2;--muted:#93a4b1;--line:#24343f;--accent:#f2b51c;--accent-ink:#2a1e00;--deep:#7fc3d9;--hot:#ff7a62;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.1}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 64px;display:grid;gap:20px}
+button,input,textarea{font:inherit;color:inherit}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;border-bottom:3px solid var(--ink);padding-bottom:14px}
+header h1{font-size:44px;font-weight:800;text-transform:uppercase}
+header h1 span{background:var(--accent);color:var(--accent-ink);padding:0 8px}
+header p{margin:4px 0 0;color:var(--muted);max-width:62ch}
+.flow{display:flex;gap:6px;flex-wrap:wrap;font:600 12px var(--mono);text-transform:uppercase}
+.flow b{padding:4px 8px;border:1px solid var(--line);background:var(--panel)}
+.card{background:var(--panel);border:1px solid var(--line);padding:18px}
+.card h2{font-size:24px;text-transform:uppercase;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.num{display:inline-grid;place-items:center;width:28px;height:28px;background:var(--ink);color:var(--bg);font:700 15px var(--mono)}
+.grid2{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-top:14px}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}}
+label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
+input[type=text],textarea{width:100%;background:var(--bg);border:1px solid var(--line);padding:10px}
+textarea{min-height:130px;font:13px/1.45 var(--mono);margin-top:8px}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.btn{border:2px solid var(--ink);background:var(--ink);color:var(--bg);padding:10px 18px;font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.status{font-size:14px;display:flex;gap:8px;align-items:center}.status.err{color:var(--hot)}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
+@media (max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--panel);padding:12px}.stat b{display:block;font:700 30px var(--display);font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:13px}
+.badge{display:inline-block;font:600 11px var(--mono);text-transform:uppercase;padding:3px 7px;border:1px solid currentColor}
+.badge.demo{color:var(--hot)}.badge.code{color:var(--deep)}.badge.ai{color:var(--accent)}
+.chartbox{margin-top:14px;overflow-x:auto}#chart{width:100%;min-width:620px;display:block}#chart text{fill:var(--muted);font:11px var(--mono)}
+.peaks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:14px}
+.peak{border:1px solid var(--line);border-left:5px solid var(--hot);padding:12px;display:grid;gap:6px;align-content:start}
+.peak h3{font-size:22px}.peak .meta{font:12px var(--mono);color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:5px}.chip{font-size:12px;padding:2px 7px;background:var(--bg);border:1px solid var(--line)}
+.quote{font-size:13px;color:var(--muted);border-left:2px solid var(--line);padding-left:8px;margin:0}
+.netgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:14px}
+.net{border:1px solid var(--line);padding:12px;display:grid;gap:8px;align-content:start}
+.net h3{font-size:20px;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
+.cut{border-top:1px dashed var(--line);padding-top:8px;display:grid;gap:3px}.cut .tt{font-weight:600}.cut .sm{font-size:13px;color:var(--muted)}
+.summary{font-size:16px;max-width:70ch;margin:12px 0 0}
+.alert{border-left:5px solid var(--hot);padding:8px 12px;background:var(--bg);margin-top:12px;font-size:14px}
+.long{border:2px solid var(--ink);padding:14px;margin-top:14px}.long ol{margin:6px 0 0;padding-left:20px}
+pre.raw{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);border:1px solid var(--line);padding:10px;max-height:360px;overflow:auto}
+.hrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hrow .t{font-weight:600}.hrow .d{font:12px var(--mono);color:var(--muted)}
+.linkbtn{background:none;border:0;padding:4px 6px;cursor:pointer;text-decoration:underline;color:var(--deep)}.linkbtn.del{color:var(--hot)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Radar do <span>Chat</span></h1>
+    <p>Cole o link de uma live que já terminou. O sistema baixa o chat, conta as mensagens por minuto, acha os picos e a IA sugere cortes para cada rede.</p>
+  </div>
+  <div class="flow"><b>1 Link</b><b>2 Picos</b><b>3 IA</b><b>4 Histórico</b></div>
+</header>
+
+<section class="card">
+  <h2><span class="num">1</span>Link da live</h2>
+  <form id="f" class="grid2">
+    <div><label for="link">Link da live no YouTube</label><input id="link" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
+    <div><label for="titulo">Título (opcional)</label><input id="titulo" type="text" placeholder="Usa o título do YouTube se vazio"></div>
+  </form>
+  <details><summary>Manual de cada rede (o time de redes edita)</summary><textarea id="manual"></textarea></details>
+  <div class="row">
+    <button class="btn" id="go" form="f" type="submit">Analisar live</button>
+    <button class="btn alt" id="demo" type="button">Testar com exemplo fictício</button>
+    <span class="status" id="st" role="status"></span>
+  </div>
+  <p class="hint" id="cfg"></p>
+</section>
+
+<div id="res" hidden>
+<section class="card">
+  <h2><span class="num">2</span>Picos do chat <span class="badge code">contado pelo código</span><span class="badge demo" id="demoBadge" hidden>dados fictícios</span></h2>
+  <p class="hint" id="rtitle"></p>
+  <div class="stats">
+    <div class="stat"><b id="sTotal"></b><span>mensagens lidas</span></div>
+    <div class="stat"><b id="sDur"></b><span>de live com chat</span></div>
+    <div class="stat"><b id="sAvg"></b><span>mensagens/min (média)</span></div>
+    <div class="stat"><b id="sPk"></b><span>picos encontrados</span></div>
+  </div>
+  <div class="chartbox"><svg id="chart" viewBox="0 0 1000 260" role="img" aria-label="Mensagens por minuto"></svg></div>
+  <div class="peaks" id="peaks"></div>
+</section>
+<section class="card" style="margin-top:20px">
+  <h2><span class="num">3</span>Leitura da IA e cortes por rede <span class="badge ai">IA</span></h2>
+  <div id="ai"></div>
+  <details><summary>Ver o que entrou na IA e o que saiu (para o print do case)</summary>
+    <h3 style="font-size:18px;margin-top:10px">O que entrou</h3><pre class="raw" id="rin"></pre>
+    <h3 style="font-size:18px;margin-top:10px">O que saiu</h3><pre class="raw" id="rout"></pre>
+  </details>
+</section>
+</div>
+
+<section class="card">
+  <h2><span class="num">4</span>Histórico de lives</h2>
+  <div id="hist"><p class="hint">Carregando…</p></div>
+</section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtMin=m=>m>=60?`${Math.floor(m/60)}h${String(m%60).padStart(2,"0")}`:`${m} min`;
+const n=x=>Number(x).toLocaleString("pt-BR");
+
+fetch("/api/config").then(r=>r.json()).then(c=>{$("manual").value=c.manual;$("cfg").textContent=(c.ia_configurada?"IA conectada.":"Atenção: a IA ainda não está configurada no servidor. Os picos funcionam; a parte da IA mostra o texto para colar numa IA.")+(c.banco==="supabase"?" Histórico salvo no Supabase.":" Histórico salvo só no servidor (some se ele reiniciar).")});
+
+function status(t,kind){$("st").className="status"+(kind==="err"?" err":"");$("st").innerHTML=(kind==="run"?'<span class="spin"></span>':"")+esc(t)}
+async function start(link){
+  $("go").disabled=$("demo").disabled=true;status("Enviando…","run");
+  try{
+    const r=await fetch("/api/analisar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({link,titulo:$("titulo").value,manual:$("manual").value})});
+    if(!r.ok)throw new Error((await r.json()).detail||"Erro ao enviar");
+    const {job}=await r.json();poll(job);
+  }catch(e){status(e.message,"err");$("go").disabled=$("demo").disabled=false}
+}
+async function poll(job){
+  try{
+    const s=await (await fetch("/api/status/"+job)).json();
+    if(s.status==="rodando"){status(s.etapa,"run");return setTimeout(()=>poll(job),2000)}
+    $("go").disabled=$("demo").disabled=false;
+    if(s.status==="erro")return status(s.etapa,"err");
+    status(s.resultado.aviso||"Pronto. Análise salva no histórico.",s.resultado.aviso?"err":"");show(s.resultado);loadHist();
+  }catch(e){setTimeout(()=>poll(job),4000)}
+}
+$("f").onsubmit=e=>{e.preventDefault();const l=$("link").value.trim();if(!l)return status("Cole o link da live.","err");start(l)};
+$("demo").onclick=()=>start("demo");
+
+function show(c){
+  $("res").hidden=false;$("demoBadge").hidden=!c.demo;
+  $("rtitle").textContent=c.titulo+(c.link&&c.link!=="demo"?" · "+c.link:"");
+  $("sTotal").textContent=n(c.total);$("sDur").textContent=fmtMin(c.minutos);$("sAvg").textContent=n(c.media);$("sPk").textContent=c.picos.length;
+  const W=1000,H=260,L=44,B=26,T=14,N=c.por_min.length,yMax=Math.ceil(Math.max(...c.por_min,1)/10)*10,bw=(W-L-8)/N,pk=new Set(c.picos.map(p=>p.minuto));
+  let s="";for(let k=0;k<=4;k++){const v=Math.round(yMax*k/4),y=H-B-(H-B-T)*k/4;s+=`<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${v}</text>`}
+  c.por_min.forEach((v,i)=>{const h=(H-B-T)*v/yMax;s+=`<rect x="${L+i*bw}" y="${H-B-h}" width="${Math.max(bw-.6,.6)}" height="${h}" fill="${pk.has(i)?"var(--hot)":"var(--deep)"}" opacity="${pk.has(i)?1:.55}"><title>minuto ${i}: ${v} mensagens</title></rect>`});
+  const tick=N>150?30:N>60?15:N>20?5:1;for(let i=0;i<N;i+=tick)s+=`<text x="${L+i*bw}" y="${H-8}">${i}′</text>`;
+  c.picos.forEach(p=>{const h=(H-B-T)*p.msgs_no_minuto/yMax;s+=`<text x="${L+p.minuto*bw+bw/2}" y="${Math.max(H-B-h-5,12)}" text-anchor="middle" style="fill:var(--hot);font-weight:700">${esc(p.id)}</text>`});
+  $("chart").innerHTML=s;
+  $("peaks").innerHTML=c.picos.map(p=>`<article class="peak"><h3>${esc(p.id)} · minuto ${p.minuto}</h3>
+    <div class="meta">${p.msgs_no_minuto} msgs no minuto · ${String(p.vezes_media).replace(".",",")}× a média</div>
+    <div class="chips">${p.palavras.map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")}${(p.emojis||[]).map(([e,k])=>`<span class="chip">${esc(e)} ${k}</span>`).join("")}</div>
+    ${p.amostra.slice(0,3).map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</article>`).join("");
+  const a=c.ia;$("rin").textContent=c.entrada_ia||"";$("rout").textContent=c.saida_ia||"(sem resposta)";
+  if(!a){$("ai").innerHTML=`<div class="alert">${esc(c.erro_ia||"Sem leitura da IA.")}</div>`;}
+  else{
+    const by={};(a.cortes||[]).forEach(x=>(by[x.rede]=by[x.rede]||[]).push(x));
+    $("ai").innerHTML=`<p class="summary">${esc(a.resumo)}</p>
+    <div class="peaks">${(a.picos||[]).map(p=>`<article class="peak" style="border-left-color:var(--accent)"><h3>${esc(p.pico)}</h3><div>${esc(p.o_que_aconteceu)}</div><p class="quote">${esc(p.reacao)}</p></article>`).join("")}</div>
+    <div class="netgrid">${Object.entries(by).map(([net,cs])=>`<div class="net"><h3>${esc(net)}<span class="badge ai">${cs.length} corte${cs.length>1?"s":""}</span></h3>${cs.map(x=>`<div class="cut"><span class="badge code" style="justify-self:start">${esc(x.pico)}</span><span class="tt">${esc(x.titulo)}</span><span class="sm"><b>Gancho:</b> ${esc(x.gancho)}</span><span class="sm"><b>Por quê:</b> ${esc(x.por_que)}</span></div>`).join("")}</div>`).join("")}</div>
+    ${a.video_longo?`<div class="long"><h3 style="font-size:22px">YouTube longo: ${esc(a.video_longo.titulo)}</h3><ol>${(a.video_longo.roteiro||[]).map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div>`:""}
+    ${(a.alertas||[]).length?`<div class="alert"><b>Alertas antes de postar:</b><ul style="margin:4px 0 0;padding-left:18px">${a.alertas.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}`;
+  }
+  $("res").scrollIntoView({behavior:"smooth"});
+}
+
+async function loadHist(){
+  try{
+    const l=await (await fetch("/api/historico")).json();
+    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} msgs · ${x.n_picos} picos${x.com_ia?" · com IA":""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button><button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhuma live analisada ainda.</p>';
+  }catch(e){$("hist").innerHTML='<p class="hint">Não consegui carregar o histórico.</p>'}
+}
+$("hist").onclick=async e=>{
+  const o=e.target.dataset.open,d=e.target.dataset.del;
+  if(o){show(await (await fetch("/api/historico/"+o)).json())}
+  if(d){if(e.target.dataset.armed!=="1"){e.target.dataset.armed="1";e.target.textContent="Confirmar?";return}await fetch("/api/historico/"+d,{method:"DELETE"});loadHist()}
+};
+loadHist();
+</script>
+</body>
+</html>
