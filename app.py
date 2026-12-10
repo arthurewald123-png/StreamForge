@@ -131,7 +131,10 @@ def baixar_com_ytdlp(link, job):
     import yt_dlp
     pasta = tempfile.mkdtemp()
     opts = {"skip_download": True, "writesubtitles": True, "subtitleslangs": ["live_chat"],
-            "outtmpl": os.path.join(pasta, "chat.%(ext)s"), "quiet": True, "no_warnings": True}
+            "outtmpl": os.path.join(pasta, "chat.%(ext)s"), "quiet": True, "no_warnings": True,
+            "geo_bypass": True, "geo_bypass_country": "BR"}
+    if os.environ.get("PROXY_BR"):  # proxy no Brasil, para lives bloqueadas fora do país
+        opts["proxy"] = os.environ["PROXY_BR"]
     job["etapa"] = "Baixando o chat da live (pode levar alguns minutos em live longa)..."
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(link, download=True)
