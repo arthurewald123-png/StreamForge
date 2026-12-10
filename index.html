@@ -59,6 +59,13 @@ pre.raw{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);bor
 .hrow .t{font-weight:600}.hrow .d{font:12px var(--mono);color:var(--muted)}
 .linkbtn{background:none;border:0;padding:4px 6px;cursor:pointer;text-decoration:underline;color:var(--deep)}.linkbtn.del{color:var(--hot)}
 [hidden]{display:none!important}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:1px}
+@media (max-width:640px){.kpis{grid-template-columns:1fr}}
+.kpis .stat b{font-size:24px}
+.sent{display:flex;height:14px;border:1px solid var(--line);margin:8px 0}.sent i{display:block;height:100%}
+.score{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}.score span{border:1px solid var(--line);padding:1px 6px}
+.seo{background:var(--panel);border:1px solid var(--line);padding:14px;margin-top:16px}
+.seo pre{white-space:pre-wrap;font:13px/1.5 var(--mono, monospace);background:var(--bg, #f6f6f2);padding:10px;margin:6px 0;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -66,20 +73,20 @@ pre.raw{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);bor
 <header>
   <div>
     <h1>Radar do <span>Chat</span></h1>
-    <p>Cole o link de uma live que já terminou. O sistema baixa o chat, conta as mensagens por minuto, acha os picos e a IA sugere cortes para cada rede.</p>
+    <p>Cole o link de um vídeo ou live do YouTube. O sistema lê os comentários pela API oficial, acha os momentos que o público mais citou e a IA sugere cortes para cada rede.</p>
   </div>
-  <div class="flow"><b>1 Link</b><b>2 Picos</b><b>3 IA</b><b>4 Histórico</b></div>
+  <div class="flow"><b>1 Link</b><b>2 Comentários</b><b>3 IA</b><b>4 Histórico</b></div>
 </header>
 
 <section class="card">
-  <h2><span class="num">1</span>Link da live</h2>
+  <h2><span class="num">1</span>Link do vídeo</h2>
   <form id="f" class="grid2">
-    <div><label for="link">Link da live no YouTube</label><input id="link" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
+    <div><label for="link">Link do vídeo ou live no YouTube</label><input id="link" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
     <div><label for="titulo">Título (opcional)</label><input id="titulo" type="text" placeholder="Usa o título do YouTube se vazio"></div>
   </form>
   <details><summary>Manual de cada rede (o time de redes edita)</summary><textarea id="manual"></textarea></details>
   <div class="row">
-    <button class="btn" id="go" form="f" type="submit">Analisar live</button>
+    <button class="btn" id="go" form="f" type="submit">Analisar comentários</button>
     <button class="btn alt" id="demo" type="button">Testar com exemplo fictício</button>
     <span class="status" id="st" role="status"></span>
   </div>
@@ -88,16 +95,25 @@ pre.raw{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);bor
 
 <div id="res" hidden>
 <section class="card">
-  <h2><span class="num">2</span>Picos do chat <span class="badge code">contado pelo código</span><span class="badge demo" id="demoBadge" hidden>dados fictícios</span></h2>
+  <h2><span class="num">2</span>O que o público comentou <span class="badge code">contado pelo código</span><span class="badge demo" id="demoBadge" hidden>dados fictícios</span></h2>
   <p class="hint" id="rtitle"></p>
   <div class="stats">
-    <div class="stat"><b id="sTotal"></b><span>mensagens lidas</span></div>
-    <div class="stat"><b id="sDur"></b><span>de live com chat</span></div>
-    <div class="stat"><b id="sAvg"></b><span>mensagens/min (média)</span></div>
-    <div class="stat"><b id="sPk"></b><span>picos encontrados</span></div>
+    <div class="stat"><b id="sTotal"></b><span>comentários lidos</span></div>
+    <div class="stat"><b id="sDur"></b><span>views do vídeo</span></div>
+    <div class="stat"><b id="sAvg"></b><span>dos comentários citam um momento</span></div>
+    <div class="stat"><b id="sPk"></b><span>momentos mais citados</span></div>
   </div>
-  <div class="chartbox"><svg id="chart" viewBox="0 0 1000 260" role="img" aria-label="Mensagens por minuto"></svg></div>
+  <div class="kpis">
+    <div class="stat"><b id="kEng"></b><span>taxa de engajamento (likes + comentários ÷ views)</span></div>
+    <div class="stat"><b id="kLk"></b><span>likes a cada mil views</span></div>
+    <div class="stat"><b id="kCm"></b><span>comentários a cada mil views</span></div>
+  </div>
+  <p class="hint">A API pública do YouTube não mostra taxa de clique, retenção nem compartilhamentos. Esses dados só o dono do canal vê no YouTube Studio.</p>
+  <h3 style="font-size:18px;margin-top:16px">Momentos do vídeo citados nos comentários</h3><p class="hint" style="margin-top:2px">Cada barra é um trecho do vídeo; a altura é quantos comentários citaram aquele minuto (ex.: "2:15").</p>
+  <div class="chartbox"><svg id="chart" viewBox="0 0 1000 260" role="img" aria-label="Comentários por trecho do vídeo"></svg></div>
   <div class="peaks" id="peaks"></div>
+  <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:18px"><div><h3 style="font-size:18px">Comentários com mais likes</h3><div id="topc"></div></div><div><h3 style="font-size:18px">Palavras e emojis mais usados</h3><div class="chips" id="words" style="margin-top:8px"></div></div></div>
+  <div id="convbox"></div>
 </section>
 <section class="card" style="margin-top:20px">
   <h2><span class="num">3</span>Leitura da IA e cortes por rede <span class="badge ai">IA</span></h2>
@@ -110,7 +126,7 @@ pre.raw{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);bor
 </div>
 
 <section class="card">
-  <h2><span class="num">4</span>Histórico de lives</h2>
+  <h2><span class="num">4</span>Histórico de análises</h2>
   <div id="hist"><p class="hint">Carregando…</p></div>
 </section>
 </div>
@@ -121,7 +137,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmtMin=m=>m>=60?`${Math.floor(m/60)}h${String(m%60).padStart(2,"0")}`:`${m} min`;
 const n=x=>Number(x).toLocaleString("pt-BR");
 
-fetch("/api/config").then(r=>r.json()).then(c=>{$("manual").value=c.manual;$("cfg").textContent=(c.ia_configurada?"IA conectada ("+(c.ia==="claude"?"Claude":"Gemini")+").":"Atenção: a IA ainda não está configurada no servidor. Os picos funcionam; a parte da IA mostra o texto para colar numa IA.")+(c.banco==="supabase"?" Histórico salvo no Supabase.":" Histórico salvo só no servidor (some se ele reiniciar).")});
+fetch("/api/config").then(r=>r.json()).then(c=>{$("manual").value=c.manual;$("cfg").textContent=(c.ia_configurada?"IA conectada ("+(c.ia==="claude"?"Claude":"Gemini")+").":"Atenção: a IA ainda não está configurada no servidor. A análise funciona; a parte da IA mostra o texto para colar numa IA.")+(c.banco==="supabase"?" Histórico salvo no Supabase.":" Histórico salvo só no servidor (some se ele reiniciar).")+(c.youtube?" API do YouTube conectada.":" Atenção: falta a chave da API do YouTube (YOUTUBE_API_KEY).")});
 
 function status(t,kind){$("st").className="status"+(kind==="err"?" err":"");$("st").innerHTML=(kind==="run"?'<span class="spin"></span>':"")+esc(t)}
 async function start(link){
@@ -145,26 +161,43 @@ $("f").onsubmit=e=>{e.preventDefault();const l=$("link").value.trim();if(!l)retu
 $("demo").onclick=()=>start("demo");
 
 function show(c){
+  if(!c.momentos){$("res").hidden=true;return status("Esta análise é de uma versão antiga do site.","err")}
   $("res").hidden=false;$("demoBadge").hidden=!c.demo;
-  $("rtitle").textContent=c.titulo+(c.link&&c.link!=="demo"?" · "+c.link:"");
-  $("sTotal").textContent=n(c.total);$("sDur").textContent=fmtMin(c.minutos);$("sAvg").textContent=n(c.media);$("sPk").textContent=c.picos.length;
-  const W=1000,H=260,L=44,B=26,T=14,N=c.por_min.length,yMax=Math.ceil(Math.max(...c.por_min,1)/10)*10,bw=(W-L-8)/N,pk=new Set(c.picos.map(p=>p.minuto));
-  let s="";for(let k=0;k<=4;k++){const v=Math.round(yMax*k/4),y=H-B-(H-B-T)*k/4;s+=`<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${v}</text>`}
-  c.por_min.forEach((v,i)=>{const h=(H-B-T)*v/yMax;s+=`<rect x="${L+i*bw}" y="${H-B-h}" width="${Math.max(bw-.6,.6)}" height="${h}" fill="${pk.has(i)?"var(--hot)":"var(--deep)"}" opacity="${pk.has(i)?1:.55}"><title>minuto ${i}: ${v} mensagens</title></rect>`});
-  const tick=N>150?30:N>60?15:N>20?5:1;for(let i=0;i<N;i+=tick)s+=`<text x="${L+i*bw}" y="${H-8}">${i}′</text>`;
-  c.picos.forEach(p=>{const h=(H-B-T)*p.msgs_no_minuto/yMax;s+=`<text x="${L+p.minuto*bw+bw/2}" y="${Math.max(H-B-h-5,12)}" text-anchor="middle" style="fill:var(--hot);font-weight:700">${esc(p.id)}</text>`});
+  const v=c.video||{};
+  $("rtitle").textContent=c.titulo+(v.canal?" · "+v.canal:"")+(c.link&&c.link!=="demo"?" · "+c.link:"");
+  $("sTotal").textContent=n(c.total)+(v.n_comentarios?" de "+n(v.n_comentarios):"");$("sDur").textContent=n(v.views||0);
+  $("sAvg").textContent=String(c.pct_minutagem).replace(".",",")+"%";$("sPk").textContent=c.momentos.length;
+  const mt=c.metricas||{},br=x=>x==null?"–":String(x).replace(".",",");
+  $("kEng").textContent=br(mt.taxa_engajamento)+"%";$("kLk").textContent=br(mt.likes_por_mil);$("kCm").textContent=br(mt.comentarios_por_mil);
+  $("convbox").innerHTML=(c.conversas||[]).length?`<h3 style="font-size:18px;margin-top:18px">Comentários que geraram mais conversa</h3>${c.conversas.map(t=>`<p class="quote" style="margin:8px 0">${esc(t.texto)} <b>· ${n(t.respostas)} respostas</b></p>`).join("")}`:"";
+  const L=44,W=1000,H=260,B=26,T=14,N=c.linha.length,yMax=Math.max(Math.ceil(Math.max(...c.linha,1)/20)*20,20),bw=(W-L-8)/N,pk=new Set(c.momentos.map(m=>m.inicio/c.passo));
+  const ft=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`};
+  let s="";for(let k=0;k<=4;k++){const val=Math.round(yMax*k/4),y=H-B-(H-B-T)*k/4;s+=`<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${val}</text>`}
+  c.linha.forEach((val,i)=>{const h=(H-B-T)*val/yMax;s+=`<rect x="${L+i*bw}" y="${H-B-h}" width="${Math.max(bw-.6,.6)}" height="${h}" fill="${pk.has(i)?"var(--hot)":"var(--deep)"}" opacity="${pk.has(i)?1:.55}"><title>${ft(i*c.passo)}: ${val} comentários</title></rect>`});
+  const tick=Math.max(1,Math.ceil(N/10));for(let i=0;i<N;i+=tick)s+=`<text x="${L+i*bw}" y="${H-8}">${ft(i*c.passo)}</text>`;
+  c.momentos.forEach(m=>{const i=m.inicio/c.passo,h=(H-B-T)*c.linha[i]/yMax;s+=`<text x="${L+i*bw+bw/2}" y="${Math.max(H-B-h-5,12)}" text-anchor="middle" style="fill:var(--hot);font-weight:700">${esc(m.id)}</text>`});
   $("chart").innerHTML=s;
-  $("peaks").innerHTML=c.picos.map(p=>`<article class="peak"><h3>${esc(p.id)} · minuto ${p.minuto}</h3>
-    <div class="meta">${p.msgs_no_minuto} msgs no minuto · ${String(p.vezes_media).replace(".",",")}× a média</div>
-    <div class="chips">${p.palavras.map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")}${(p.emojis||[]).map(([e,k])=>`<span class="chip">${esc(e)} ${k}</span>`).join("")}</div>
-    ${p.amostra.slice(0,3).map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</article>`).join("");
+  $("peaks").innerHTML=c.momentos.length?c.momentos.map(m=>`<article class="peak"><h3>${esc(m.id)} · ${esc(m.rotulo)}</h3>
+    <div class="meta">citado em ${m.citacoes} comentários · ${n(m.likes)} likes</div>
+    <div class="chips">${m.palavras.map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")}</div>
+    ${m.amostra.slice(0,3).map(t=>`<p class="quote">${esc(t.texto)} <b>· ${n(t.likes)} ❤</b></p>`).join("")}</article>`).join(""):'<p class="hint">Nenhum comentário citou um minuto específico do vídeo. A IA vai trabalhar com os temas.</p>';
+  $("topc").innerHTML=c.top_comentarios.slice(0,8).map(t=>`<p class="quote" style="margin:8px 0">${esc(t.texto)} <b>· ${n(t.likes)} ❤</b></p>`).join("");
+  $("words").innerHTML=c.palavras.map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")+(c.emojis||[]).map(([e,k])=>`<span class="chip">${esc(e)} ${k}</span>`).join("");
   const a=c.ia;$("rin").textContent=c.entrada_ia||"";$("rout").textContent=c.saida_ia||"(sem resposta)";
   if(!a){$("ai").innerHTML=`<div class="alert">${esc(c.erro_ia||"Sem leitura da IA.")}</div>`;}
   else{
     const by={};(a.cortes||[]).forEach(x=>(by[x.rede]=by[x.rede]||[]).push(x));
     $("ai").innerHTML=`<p class="summary">${esc(a.resumo)}</p>
-    <div class="peaks">${(a.picos||[]).map(p=>`<article class="peak" style="border-left-color:var(--accent)"><h3>${esc(p.pico)}</h3><div>${esc(p.o_que_aconteceu)}</div><p class="quote">${esc(p.reacao)}</p></article>`).join("")}</div>
-    <div class="netgrid">${Object.entries(by).map(([net,cs])=>`<div class="net"><h3>${esc(net)}<span class="badge ai">${cs.length} corte${cs.length>1?"s":""}</span></h3>${cs.map(x=>`<div class="cut"><span class="badge code" style="justify-self:start">${esc(x.pico)}</span><span class="tt">${esc(x.titulo)}</span><span class="sm"><b>Gancho:</b> ${esc(x.gancho)}</span><span class="sm"><b>Por quê:</b> ${esc(x.por_que)}</span></div>`).join("")}</div>`).join("")}</div>
+    <div class="peaks">${(a.momentos||[]).map(p=>`<article class="peak" style="border-left-color:var(--accent)"><h3>${esc(p.momento)}</h3><div>${esc(p.o_que_aconteceu)}</div><p class="quote">${esc(p.reacao)}</p></article>`).join("")}</div>
+    ${(a.temas||[]).length?`<h3 style="font-size:20px;margin-top:16px">Temas do público</h3><div class="peaks">${a.temas.map(t=>`<article class="peak" style="border-left-color:var(--deep)"><h3 style="font-size:19px">${esc(t.tema)}</h3><p class="quote">${esc(t.exemplo)}</p><div class="meta" style="font-family:var(--body)">${esc(t.por_que)}</div></article>`).join("")}</div>`:""}
+    <div class="netgrid">${Object.entries(by).map(([net,cs])=>`<div class="net"><h3>${esc(net)}<span class="badge ai">${cs.length} corte${cs.length>1?"s":""}</span></h3>${cs.map(x=>`<div class="cut"><span class="badge code" style="justify-self:start">${esc(x.momento||x.pico)}</span><span class="tt">${esc(x.titulo)}</span><span class="sm"><b>Gancho (3 s):</b> ${esc(x.gancho)}</span>${x.texto_na_tela?`<span class="sm"><b>Texto na tela:</b> ${esc(x.texto_na_tela)}</span>`:""}${x.duracao||x.sinal?`<span class="sm"><b>Duração:</b> ${esc(x.duracao||"–")} · <b>Sinal do algoritmo:</b> ${esc(x.sinal||"–")}</span>`:""}${x.notas?`<span class="score">${Object.entries(x.notas).map(([k,v])=>`<span>${esc(k)} ${esc(v)}/5</span>`).join("")}</span>`:""}<span class="sm"><b>Por quê:</b> ${esc(x.por_que)}</span></div>`).join("")}</div>`).join("")}</div>
+    ${a.sentimento?`<h3 style="font-size:20px;margin-top:16px">Sentimento estimado pela IA</h3><div class="sent"><i style="width:${+a.sentimento.positivo||0}%;background:var(--deep)"></i><i style="width:${+a.sentimento.neutro||0}%;background:var(--line)"></i><i style="width:${+a.sentimento.negativo||0}%;background:var(--hot)"></i></div><div class="meta">${esc(a.sentimento.positivo)}% positivo · ${esc(a.sentimento.neutro)}% neutro · ${esc(a.sentimento.negativo)}% negativo${(a.sentimento.emocoes||[]).length?" · "+a.sentimento.emocoes.map(esc).join(", "):""} (estimativa, não contagem)</div>`:""}
+    ${a.seo||(c.capitulos||[]).length?`<div class="seo"><h3 style="font-size:22px">Pacote de SEO</h3>${a.seo?`<p><b>Palavra-chave principal:</b> ${esc(a.seo.palavra_chave)}${(a.seo.secundarias||[]).length?" · <b>secundárias:</b> "+a.seo.secundarias.map(esc).join(", "):""}</p>
+      <p><b>Título YouTube:</b> ${esc(a.seo.titulo_youtube)} <span class="hint">(${(a.seo.titulo_youtube||"").length} caracteres)</span></p>`:""}
+      <b>Descrição pronta para colar:</b><pre>${esc([a.seo?a.seo.descricao_youtube:"",(c.capitulos||[]).length?"\n"+c.capitulos.join("\n"):"",a.seo&&(a.seo.hashtags_youtube||[]).length?"\n"+a.seo.hashtags_youtube.join(" "):""].join("\n").trim())}</pre>
+      ${(c.capitulos||[]).length?'<p class="hint">Capítulos montados pelo código a partir dos minutos que o público citou (começa em 00:00, mínimo 3, cada um com 10 s ou mais). Viram "momentos-chave" na busca do Google.</p>':'<p class="hint">Poucos momentos citados para montar capítulos válidos (mínimo 3).</p>'}
+      ${a.seo&&(a.seo.tags_youtube||[]).length?`<p><b>Tags:</b> ${a.seo.tags_youtube.map(esc).join(", ")}</p>`:""}
+      ${a.seo&&a.seo.legenda_tiktok?`<p><b>Legenda TikTok:</b> ${esc(a.seo.legenda_tiktok)} ${(a.seo.hashtags_tiktok||[]).map(esc).join(" ")}</p>`:""}</div>`:""}
     ${a.video_longo?`<div class="long"><h3 style="font-size:22px">YouTube longo: ${esc(a.video_longo.titulo)}</h3><ol>${(a.video_longo.roteiro||[]).map(r=>`<li>${esc(r)}</li>`).join("")}</ol></div>`:""}
     ${(a.alertas||[]).length?`<div class="alert"><b>Alertas antes de postar:</b><ul style="margin:4px 0 0;padding-left:18px">${a.alertas.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}`;
   }
@@ -174,7 +207,7 @@ function show(c){
 async function loadHist(){
   try{
     const l=await (await fetch("/api/historico")).json();
-    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} msgs · ${x.n_picos} picos${x.com_ia?" · com IA":""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button><button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhuma live analisada ainda.</p>';
+    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} comentários · ${x.n_momentos} momentos${x.taxa_engajamento!=null?" · engaj. "+String(x.taxa_engajamento).replace(".",",")+"%":""}${x.com_ia?" · com IA":""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button><button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhum vídeo analisado ainda.</p>';
   }catch(e){$("hist").innerHTML='<p class="hint">Não consegui carregar o histórico.</p>'}
 }
 $("hist").onclick=async e=>{
