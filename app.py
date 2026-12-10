@@ -93,12 +93,57 @@ def apagar(aid):
 
 
 # ---------------- 1. baixar o chat ----------------
-def baixar_chat(link: str, job: dict):
-    if link.strip().lower() == "demo":
-        job["etapa"] = "Gerando chat de exemplo (fictício)..."
-        return "EXEMPLO FICTÍCIO: Palmeiras x Toluca", chat_demo()
+def ler_live_chat_json(caminho):
+    """Lê o arquivo .live_chat.json do yt-dlp (uma ação do replay do chat por linha)."""
+    msgs = []
+    with open(caminho, encoding="utf-8") as f:
+        for linha in f:
+            try:
+                d = json.loads(linha)
+            except Exception:
+                continue
+            rep = d.get("replayChatItemAction") or {}
+            try:
+                t = int(rep.get("videoOffsetTimeMsec", d.get("videoOffsetTimeMsec", -1))) / 1000
+            except Exception:
+                continue
+            if t < 0:
+                continue
+            for a in rep.get("actions", []):
+                item = (a.get("addChatItemAction") or {}).get("item") or {}
+                r = item.get("liveChatTextMessageRenderer") or item.get("liveChatPaidMessageRenderer")
+                if not r:
+                    continue
+                partes = []
+                for run in (r.get("message") or {}).get("runs", []):
+                    if "text" in run:
+                        partes.append(run["text"])
+                    elif "emoji" in run and not run["emoji"].get("isCustomEmoji"):
+                        partes.append(run["emoji"].get("emojiId", ""))
+                texto = "".join(partes).strip()
+                if texto:
+                    msgs.append((t, texto))
+    return msgs
+
+
+def baixar_com_ytdlp(link, job):
+    import tempfile
+    import yt_dlp
+    pasta = tempfile.mkdtemp()
+    opts = {"skip_download": True, "writesubtitles": True, "subtitleslangs": ["live_chat"],
+            "outtmpl": os.path.join(pasta, "chat.%(ext)s"), "quiet": True, "no_warnings": True}
+    job["etapa"] = "Baixando o chat da live (pode levar alguns minutos em live longa)..."
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(link, download=True)
+    arquivos = [os.path.join(pasta, x) for x in os.listdir(pasta) if x.endswith(".json")]
+    if not arquivos:
+        raise ValueError("O YouTube não entregou o replay do chat desta live. Ela já terminou e tem o chat gravado?")
+    return info.get("title") or "Live sem título", ler_live_chat_json(arquivos[0])
+
+
+def baixar_com_chat_downloader(link, job):
     from chat_downloader import ChatDownloader
-    chat = ChatDownloader().get_chat(link.strip(), message_types=["text_message"])
+    chat = ChatDownloader().get_chat(link, message_types=["text_message"])
     titulo = getattr(chat, "title", "") or "Live sem título"
     msgs = []
     for m in chat:
@@ -108,9 +153,23 @@ def baixar_chat(link: str, job: dict):
         msgs.append((float(t), m.get("message", "") or ""))
         if len(msgs) % 2000 == 0:
             job["etapa"] = f"Baixando o chat... {len(msgs):,} mensagens".replace(",", ".")
-        if len(msgs) >= 400_000:
-            break
     return titulo, msgs
+
+
+def baixar_chat(link: str, job: dict):
+    if link.strip().lower() == "demo":
+        job["etapa"] = "Gerando chat de exemplo (fictício)..."
+        return "EXEMPLO FICTÍCIO: Palmeiras x Toluca", chat_demo()
+    erros = []
+    for nome, func in (("yt-dlp", baixar_com_ytdlp), ("chat-downloader", baixar_com_chat_downloader)):
+        try:
+            titulo, msgs = func(link.strip(), job)
+            if msgs:
+                return titulo, msgs
+            erros.append(f"{nome}: nenhuma mensagem")
+        except Exception as e:
+            erros.append(f"{nome}: {type(e).__name__}: {str(e)[:200]}")
+    raise ValueError("Não consegui baixar o chat desta live. Detalhes para o suporte: " + " | ".join(erros))
 
 
 def chat_demo():
@@ -276,8 +335,6 @@ def processar(job_id, link, titulo_usuario, manual):
         job.update(status="pronto", etapa="Pronto", resultado=res)
     except Exception as e:
         msg = str(e) or type(e).__name__
-        if "chat_downloader" in type(e).__module__ or "Chat" in type(e).__name__:
-            msg = f"Não consegui baixar o chat desta live ({type(e).__name__}). Confira se o link é de uma live que já terminou e tem replay do chat."
         job.update(status="erro", etapa=msg)
 
 
