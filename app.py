@@ -127,8 +127,11 @@ def yt_get(caminho, params):
     r = requests.get(f"{YT}/{caminho}", params=params, timeout=30)
     if r.status_code == 200:
         return r.json()
+    detalhe = ""
     try:
-        motivo = r.json()["error"]["errors"][0]["reason"]
+        erro = r.json()["error"]
+        detalhe = erro.get("message", "")[:200]
+        motivo = (erro.get("errors") or [{}])[0].get("reason") or str(r.status_code)
     except Exception:
         motivo = str(r.status_code)
     textos = {"commentsDisabled": "Os comentários deste vídeo estão desativados. Tente outro vídeo.",
@@ -141,7 +144,7 @@ def yt_get(caminho, params):
               "liveChatDisabled": "O chat dessa live está desativado.",
               "liveChatNotFound": "Não achei o chat dessa live.",
               "rateLimitExceeded": "O YouTube pediu para ir mais devagar. Tente de novo em 1 minuto."}
-    raise ValueError(textos.get(motivo, f"A API do YouTube respondeu com erro ({motivo})."))
+    raise ValueError(textos.get(motivo, f"A API do YouTube respondeu com erro ({motivo}). {detalhe}".strip()))
 
 
 def baixar_youtube(link, job, maximo=2000):
@@ -802,7 +805,7 @@ def capturar(cid):
             if token:
                 p["pageToken"] = token
             try:
-                d = yt_get("liveChatMessages", p)
+                d = yt_get("liveChat/messages", p)
             except ValueError as e:
                 if "liveChatEnded" in str(e) or "não está mais" in str(e):
                     c["etapa"] = "A live terminou. Analisando..."
