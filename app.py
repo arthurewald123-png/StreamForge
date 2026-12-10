@@ -6,11 +6,13 @@ import os
 import random
 import re
 import sqlite3
+import statistics
 import threading
 import time
 import uuid
 
 import requests
+from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -69,9 +71,17 @@ def salvar(res: dict):
 
 def listar():
     if USA_SUPABASE:
-        return [r["dados"] for r in sb("GET", {"select": "dados", "order": "criado_em.desc", "limit": "50"})]
+        return [r["dados"] for r in sb("GET", {"select": "dados", "id": "not.like.cap_*", "order": "criado_em.desc", "limit": "50"})]
     with db() as con:
-        return [json.loads(d) for (d,) in con.execute("SELECT dados FROM analises ORDER BY criado_em DESC LIMIT 50")]
+        return [json.loads(d) for (d,) in con.execute("SELECT dados FROM analises WHERE id NOT LIKE 'cap_%' ORDER BY criado_em DESC LIMIT 50")]
+
+
+def capturas_salvas():
+    """Capturas de live guardadas no banco (para retomar se o servidor reiniciar)."""
+    if USA_SUPABASE:
+        return [r["dados"] for r in sb("GET", {"select": "dados", "id": "like.cap_*", "order": "criado_em.desc", "limit": "20"})]
+    with db() as con:
+        return [json.loads(d) for (d,) in con.execute("SELECT dados FROM analises WHERE id LIKE 'cap_%' ORDER BY criado_em DESC LIMIT 20")]
 
 
 def pegar(aid):
@@ -126,7 +136,11 @@ def yt_get(caminho, params):
               "keyInvalid": "A chave da API do YouTube (YOUTUBE_API_KEY) está errada.",
               "accessNotConfigured": "A YouTube Data API v3 não está ativada no projeto do Google dessa chave.",
               "forbidden": "O YouTube não deixou ler os comentários deste vídeo.",
-              "videoNotFound": "Vídeo não encontrado. Confira o link."}
+              "videoNotFound": "Vídeo não encontrado. Confira o link.",
+              "liveChatEnded": "liveChatEnded: o chat dessa live não está mais no ar.",
+              "liveChatDisabled": "O chat dessa live está desativado.",
+              "liveChatNotFound": "Não achei o chat dessa live.",
+              "rateLimitExceeded": "O YouTube pediu para ir mais devagar. Tente de novo em 1 minuto."}
     raise ValueError(textos.get(motivo, f"A API do YouTube respondeu com erro ({motivo})."))
 
 
@@ -135,14 +149,15 @@ def baixar_youtube(link, job, maximo=2000):
         raise ValueError("Falta configurar a chave da API do YouTube (YOUTUBE_API_KEY) no servidor.")
     vid = id_do_video(link)
     job["etapa"] = "Buscando informações do vídeo..."
-    itens = yt_get("videos", {"part": "snippet,contentDetails,statistics", "id": vid}).get("items", [])
+    itens = yt_get("videos", {"part": "snippet,contentDetails,statistics,liveStreamingDetails", "id": vid}).get("items", [])
     if not itens:
         raise ValueError("Vídeo não encontrado. Confira o link.")
     v = itens[0]
     st = v.get("statistics", {})
     info = {"id": vid, "titulo": v["snippet"].get("title", ""), "canal": v["snippet"].get("channelTitle", ""),
             "publicado": v["snippet"].get("publishedAt", ""), "duracao": duracao_iso(v.get("contentDetails", {}).get("duration")),
-            "views": int(st.get("viewCount", 0)), "likes": int(st.get("likeCount", 0)), "n_comentarios": int(st.get("commentCount", 0))}
+            "views": int(st.get("viewCount", 0)), "likes": int(st.get("likeCount", 0)), "n_comentarios": int(st.get("commentCount", 0)),
+            "canal_id": v["snippet"].get("channelId", ""), "publicado_ts": ts(v["snippet"].get("publishedAt")), "live": bool(v.get("liveStreamingDetails", {}).get("actualStartTime"))}
     coms, token = [], None
     while len(coms) < maximo:
         p = {"part": "snippet", "videoId": vid, "maxResults": 100, "order": "relevance", "textFormat": "plainText"}
@@ -152,12 +167,62 @@ def baixar_youtube(link, job, maximo=2000):
         for it in d.get("items", []):
             sn = it["snippet"]["topLevelComment"]["snippet"]
             coms.append({"texto": sn.get("textOriginal") or sn.get("textDisplay", ""), "likes": int(sn.get("likeCount", 0)),
-                         "respostas": int(it["snippet"].get("totalReplyCount", 0))})
+                         "respostas": int(it["snippet"].get("totalReplyCount", 0)), "quando": ts(sn.get("publishedAt"))})
         job["etapa"] = f"Lendo comentários... {len(coms):,}".replace(",", ".")
         token = d.get("nextPageToken")
         if not token:
             break
     return info, coms
+
+
+def ts(iso):
+    try:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def formato_de(dur, live):
+    if live:
+        return "live"
+    return "curto" if dur and dur <= 180 else "longo"
+
+
+def normalizar_video(v):
+    st, sn = v.get("statistics", {}), v.get("snippet", {})
+    dur = duracao_iso(v.get("contentDetails", {}).get("duration"))
+    return {"id": v["id"], "titulo": sn.get("title", ""), "publicado": ts(sn.get("publishedAt")), "duracao": dur,
+            "views": int(st.get("viewCount", 0)), "likes": int(st.get("likeCount", 0)), "comentarios": int(st.get("commentCount", 0)),
+            "formato": formato_de(dur, bool(v.get("liveStreamingDetails", {}).get("actualStartTime")))}
+
+
+def buscar_canal(canal_id, job):
+    """Últimos 50 vídeos do canal (3 unidades de cota). Serve de régua para comparar o vídeo."""
+    job["etapa"] = "Comparando com os últimos vídeos do canal..."
+    ch = yt_get("channels", {"part": "contentDetails,statistics", "id": canal_id}).get("items", [])
+    if not ch:
+        return None
+    uploads = ch[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    stc = ch[0].get("statistics", {})
+    ids = [it["contentDetails"]["videoId"] for it in
+           yt_get("playlistItems", {"part": "contentDetails", "playlistId": uploads, "maxResults": 50}).get("items", [])]
+    vids = yt_get("videos", {"part": "snippet,contentDetails,statistics,liveStreamingDetails", "id": ",".join(ids)}).get("items", []) if ids else []
+    return {"inscritos": None if stc.get("hiddenSubscriberCount") else int(stc.get("subscriberCount", 0)),
+            "videos": [normalizar_video(v) for v in vids]}
+
+
+def sugestoes_busca(termo):
+    """O que as pessoas digitam na busca do YouTube (autocomplete público). Não é volume de busca."""
+    try:
+        r = requests.get("https://suggestqueries.google.com/complete/search",
+                         params={"client": "firefox", "ds": "yt", "hl": "pt-BR", "gl": "br", "q": termo}, timeout=8)
+        try:
+            dados = json.loads(r.content.decode("utf-8"))
+        except UnicodeDecodeError:
+            dados = json.loads(r.content.decode("latin-1"))
+        return [x for x in dados[1] if isinstance(x, str)][:10]
+    except Exception:
+        return []
 
 
 def comentarios_demo():
@@ -177,8 +242,29 @@ def comentarios_demo():
             coms.append({"texto": rnd.choice(frases).format(t=f"{t // 60}:{t % 60:02d}"), "likes": int(rnd.paretovariate(1.2) * 3), "respostas": rnd.randint(0, 5)})
     for _ in range(450):
         coms.append({"texto": rnd.choice(base), "likes": int(rnd.paretovariate(1.4) * 2), "respostas": rnd.randint(0, 3)})
+    agora = time.time()
+    info["publicado_ts"] = agora - 3 * 86400
+    for c in coms:
+        c["quando"] = info["publicado_ts"] + rnd.expovariate(1 / 30000)
     rnd.shuffle(coms)
     return info, coms
+
+
+def canal_demo():
+    rnd = random.Random(11)
+    agora = time.time()
+    vids = [{"id": "demo", "titulo": "EXEMPLO FICTÍCIO: MELHORES MOMENTOS PALMEIRAS 2 X 1 TOLUCA", "publicado": agora - 3 * 86400,
+             "duracao": 706, "views": 3600000, "likes": 98000, "comentarios": 4200, "formato": "longo"}]
+    nomes = ["MELHORES MOMENTOS {a} X {b}", "GOLS DE {a} X {b}", "{a} X {b} | AO VIVO", "O GRITO DO NARRADOR EM {a} X {b}"]
+    times = ["FLAMENGO", "CORINTHIANS", "SÃO PAULO", "SANTOS", "GRÊMIO", "INTER", "VASCO", "BOTAFOGO", "PSG", "REAL MADRID"]
+    for k in range(49):
+        f = rnd.choice(["longo", "longo", "curto", "live"])
+        a, b = rnd.sample(times, 2)
+        views = int(rnd.lognormvariate(13.6 if f == "longo" else 12.8 if f == "curto" else 14.2, 0.7))
+        vids.append({"id": f"d{k}", "titulo": "EXEMPLO: " + rnd.choice(nomes).format(a=a, b=b), "publicado": agora - (k + 4) * 86400 * rnd.uniform(0.6, 1.0),
+                     "duracao": 50 if f == "curto" else 700 if f == "longo" else 9000, "views": views,
+                     "likes": int(views * rnd.uniform(0.015, 0.04)), "comentarios": int(views * rnd.uniform(0.0005, 0.002)), "formato": f})
+    return {"inscritos": 22000000, "videos": vids}
 
 
 # ---------------- 2. análise por código ----------------
@@ -245,6 +331,10 @@ def analisar(info, coms):
         momentos.append({"id": f"M{k}", "inicio": b * passo, "rotulo": fmt_tempo(b * passo), "citacoes": len(ids),
                          "likes": sum(c["likes"] for c in cs), "palavras": palavras([c["texto"] for c in cs]),
                          "amostra": [{"texto": c["texto"][:200], "likes": c["likes"]} for c in cs[:40]]})
+    if momentos:
+        mc, ml = max(m["citacoes"] for m in momentos), max(max(m["likes"] for m in momentos), 1)
+        for m in momentos:
+            m["prioridade"] = round(100 * (0.6 * m["citacoes"] / mc + 0.4 * m["likes"] / ml))
     ordenados = sorted(coms, key=lambda c: -c["likes"])
     emo = collections.Counter(e for c in coms for e in EMOJI.findall(c["texto"])).most_common(8)
     com_min = len({i for _, i in citacoes})
@@ -259,23 +349,184 @@ def analisar(info, coms):
             "com_minutagem": com_min, "pct_minutagem": round(100 * com_min / max(len(coms), 1), 1),
             "top_comentarios": [{"texto": c["texto"][:300], "likes": c["likes"], "respostas": c["respostas"]} for c in ordenados[:15]],
             "palavras": palavras([c["texto"] for c in coms], 15), "emojis": emo,
+            "bigramas": bigramas([c["texto"] for c in coms]), "sinais": sinais(coms), "nomes": nomes(coms),
+            "ritmo": ritmo(coms, info.get("publicado_ts")),
             "amostra_geral": [c["texto"][:200] for c in ordenados[15:215]]}
 
 
+# ---------- sinais de demanda (classificados por regras, não pela IA) ----------
+SINAIS = {
+    "perguntas": ("Perguntas", re.compile(r"\?|^\s*(qual|quem|quando|onde|como|por ?qu[eê]|cad[eê]|algu[eé]m sabe)\b", re.I)),
+    "pedidos": ("Pedidos de conteúdo", re.compile(r"\b(fa[zç]a?m?|posta[m]?|postem|mand[ae]m?|solt[ae]m?|bot[ae]m?|coloc[ae]m?|coloquem|traz|tragam|queremos|queria|quero ver|parte 2|pfv|por favor|precisamos de)\b", re.I)),
+    "humor": ("Humor e memes", re.compile(r"k{3,}|rs{2,}|haha|😂|🤣|💀", re.I)),
+    "rever": ("Voltaram para rever", re.compile(r"(algu[eé]m|quem).{0,15}20\d\d|\b(revendo|voltei|vim (ver|rever)|n[aã]o canso de (ver|assistir)|assisti \d+ vezes)\b", re.I)),
+    "transmissao": ("Sobre narração e transmissão", re.compile(r"\b(narra[cç][aã]o|narrador|delay|[aá]udio|transmiss[aã]o|c[aâ]mera|travando|travou|an[uú]ncios?|propagandas?|qualidade)\b", re.I)),
+}
+
+
+def sinais(coms):
+    out = []
+    for chave, (nome, rx) in SINAIS.items():
+        cs = [c for c in coms if rx.search(c["texto"]) and not (chave == "perguntas" and SINAIS["rever"][1].search(c["texto"]))]
+        cs.sort(key=lambda c: -c["likes"])
+        out.append({"chave": chave, "nome": nome, "n": len(cs), "pct": round(100 * len(cs) / max(len(coms), 1), 1),
+                    "likes": sum(c["likes"] for c in cs), "exemplos": [{"texto": c["texto"][:200], "likes": c["likes"]} for c in cs[:5]]})
+    return out
+
+
+def bigramas(textos, k=12):
+    c = collections.Counter()
+    for tx in textos:
+        ws = []
+        for w in re.split(r"[^\w]+", MINUTAGEM.sub(" ", tx.lower())):
+            w = re.sub(r"(.)\1{2,}", r"\1", w)
+            ws.append(w if (len(w) > 2 and w not in STOP and not w.isdigit() and not re.fullmatch(r"k+", w)) else None)
+        c.update({f"{a} {b}" for a, b in zip(ws, ws[1:]) if a and b and a != b})
+    return [(p, n) for p, n in c.most_common(k) if n >= 3]
+
+
+def nomes(coms, k=10):
+    """Nomes próprios mais citados (jogadores, times, narradores): palavras que o público escreve com maiúscula no meio da frase."""
+    cap, tot = collections.Counter(), collections.Counter()
+    for c in coms:
+        toks = re.findall(r"[A-Za-zÀ-ÿ]{3,}", MINUTAGEM.sub(" ", c["texto"]))
+        vt, vc = set(), set()
+        for i, w in enumerate(toks):
+            lw = w.lower()
+            if lw in STOP or lw in GENERICOS or i == 0 or w.isupper():
+                continue  # 1ª palavra e TUDO MAIÚSCULO não dizem se é nome
+            vt.add(lw)
+            if w[0].isupper():
+                vc.add(lw)
+        tot.update(vt)
+        cap.update(vc)
+    out = [(w.capitalize(), tot[w]) for w in tot if tot[w] >= 5 and cap[w] / tot[w] >= 0.5]
+    return sorted(out, key=lambda x: -x[1])[:k]
+
+
+def ritmo(coms, publicado):
+    """Quanto da conversa (entre os comentários lidos) aconteceu nas primeiras horas."""
+    hs = sorted((c["quando"] - publicado) / 3600 for c in coms if c.get("quando") and publicado and c["quando"] >= publicado)
+    if len(hs) < 20:
+        return None
+    pct = lambda h: round(100 * sum(1 for x in hs if x <= h) / len(hs), 1)
+    return {"n": len(hs), "h1": pct(1), "h6": pct(6), "h24": pct(24), "d7": pct(168), "metade_h": round(hs[len(hs) // 2], 1)}
+
+
+# ---------- comparação com o próprio canal (régua tipo "outlier score") ----------
+BR = timezone(timedelta(hours=-3))
+DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+PERIODOS = [(0, 6, "madrugada"), (6, 12, "manhã"), (12, 18, "tarde"), (18, 24, "noite")]
+NOME_FMT = {"longo": "vídeos longos", "curto": "vídeos curtos (até 3 min)", "live": "lives"}
+
+
+def comparar(info, canal, agora=None):
+    if not canal or not canal.get("videos"):
+        return None
+    agora = agora or time.time()
+    vids = [dict(v) for v in canal["videos"] if v.get("publicado")]
+    alvo = next((v for v in vids if v["id"] == info["id"]), None)
+    if not alvo:
+        alvo = {"id": info["id"], "titulo": info["titulo"], "publicado": info.get("publicado_ts"), "duracao": info.get("duracao"),
+                "views": info["views"], "likes": info["likes"], "comentarios": info["n_comentarios"],
+                "formato": formato_de(info.get("duracao"), info.get("live"))}
+        if alvo["publicado"]:
+            vids.append(alvo)
+    for v in vids:
+        v["dias"] = max((agora - v["publicado"]) / 86400, 1 / 24)
+        v["vpd"] = v["views"] / v["dias"]
+        v["eng"] = 100 * (v["likes"] + v["comentarios"]) / max(v["views"], 1)
+    if "vpd" not in alvo:
+        alvo.update(dias=1.0, vpd=alvo["views"], eng=100 * (alvo["likes"] + alvo["comentarios"]) / max(alvo["views"], 1))
+    fmt = alvo["formato"]
+    mesmos = [v for v in vids if v["formato"] == fmt]
+    base = [v for v in mesmos if v["id"] != alvo["id"]]
+    res = {"formato": fmt, "nome_formato": NOME_FMT[fmt], "n_canal": len(vids), "n_base": len(base), "inscritos": canal.get("inscritos"),
+           "titulo_chars": len(alvo["titulo"] or ""), "dias_no_ar": round(alvo.get("dias", 0), 1)}
+    if len(base) < 5:
+        res["aviso"] = f"Poucos {NOME_FMT[fmt]} recentes no canal para comparar (mínimo 5)."
+        return res
+    med_v = statistics.median(v["views"] for v in base)
+    med_vpd = statistics.median(v["vpd"] for v in base)
+    med_eng = statistics.median(v["eng"] for v in base)
+    res.update({"mediana_views": int(med_v), "mediana_vpd": int(med_vpd), "mediana_eng": round(med_eng, 2),
+                "outlier": round(alvo["views"] / max(med_v, 1), 2), "ritmo_rel": round(alvo["vpd"] / max(med_vpd, 1), 2),
+                "eng_rel": round(alvo["eng"] / max(med_eng, 0.01), 2), "eng": round(alvo["eng"], 2), "vpd": int(alvo["vpd"])})
+    for v in mesmos:
+        v["x"] = round(v["views"] / max(med_v, 1), 2)
+    linha = lambda v: {"titulo": v["titulo"][:110], "views": v["views"], "x": v["x"], "eng": round(v["eng"], 2),
+                       "data": datetime.fromtimestamp(v["publicado"], BR).strftime("%d/%m"), "alvo": v["id"] == alvo["id"]}
+    rank = sorted(mesmos, key=lambda v: -v["x"])
+    res["melhores"] = [linha(v) for v in rank[:5]]
+    res["piores"] = [linha(v) for v in rank[-3:][::-1]]
+    res["posicao"] = 1 + [v["id"] for v in rank].index(alvo["id"]) if alvo in rank else None
+    res["formatos"] = [{"formato": NOME_FMT[f], "n": len(g), "pct": round(100 * len(g) / len(vids)), "mediana": int(statistics.median(x["views"] for x in g))}
+                       for f in ("longo", "curto", "live") for g in [[v for v in vids if v["formato"] == f]] if g]
+    def agrupa(chave):
+        grupos = collections.defaultdict(list)
+        for v in mesmos:
+            grupos[chave(datetime.fromtimestamp(v["publicado"], BR))].append(v["x"])
+        return sorted(({"nome": k, "n": len(xs), "mediana_x": round(statistics.median(xs), 2)} for k, xs in grupos.items() if len(xs) >= 3),
+                      key=lambda g: -g["mediana_x"])
+    res["por_dia"] = agrupa(lambda d: DIAS[d.weekday()])
+    res["por_periodo"] = agrupa(lambda d: next(n for a, b, n in PERIODOS if a <= d.hour < b))
+    top = rank[:max(3, len(rank) // 4)]
+    res["titulos_top_chars"] = round(statistics.mean(len(v["titulo"]) for v in top))
+    return res
+
+
 # ---------------- 3. IA ----------------
+def bloco_momento(m, chat):
+    pal = ", ".join(f"{w} ({n})" for w, n in m["palavras"])
+    if chat:
+        dist = ", ".join(f"{w} ({n})" for w, n in m.get("distintas", [])) or "(nenhuma)"
+        msgs = "\n".join(f"- {c['texto']}" for c in m["amostra"][:30])
+        return (f"### {m['id']} · minuto {m['rotulo']} da live · {m['citacoes']} mensagens no pico ({m.get('acima', '?')}x o normal do chat)\n"
+                f"Palavras mais repetidas: {pal}\nPalavras que explodiram só neste pico: {dist}\nMensagens:\n{msgs}")
+    coms = "\n".join(f"- [{c['likes']} likes] {c['texto']}" for c in m["amostra"][:25])
+    return (f"### {m['id']} · {m['rotulo']} do vídeo · citado em {m['citacoes']} comentários ({m['likes']} likes somados)\n"
+            f"Palavras mais repetidas (contadas por código): {pal}\nComentários:\n{coms}")
+
+
+def linha_metricas(res):
+    mt = res["metricas"]
+    if res.get("fonte") == "chat":
+        return (f"{mt['msgs_por_minuto']} mensagens por minuto em média · pico de {mt['pico_por_minuto']} mensagens em um minuto · "
+                f"{mt['minutos']} minutos capturados · {mt['superchats']} Super Chats.")
+    return (f"taxa de engajamento por views {mt['taxa_engajamento']}% · {mt['likes_por_mil']} likes a cada mil views · "
+            f"{mt['comentarios_por_mil']} comentários a cada mil views · {res['pct_minutagem']}% dos comentários lidos citam um minuto do vídeo.")
+
+
 def montar_prompt(titulo, res, manual):
     v, mt = res["video"], res["metricas"]
-    mom = "\n\n".join(
-        f"### {m['id']} · {m['rotulo']} do vídeo · citado em {m['citacoes']} comentários ({m['likes']} likes somados)\n"
-        "Palavras mais repetidas (contadas por código): " + ", ".join(f"{w} ({n})" for w, n in m["palavras"]) + "\n"
-        "Comentários:\n" + "\n".join(f"- [{c['likes']} likes] {c['texto']}" for c in m["amostra"][:25]) for m in res["momentos"]) or "(nenhum momento citado com minutagem)"
+    chat = res.get("fonte") == "chat"
+    mom = "\n\n".join(bloco_momento(m, chat) for m in res["momentos"]) or "(nenhum momento encontrado)"
     top = "\n".join(f"- [{c['likes']} likes, {c['respostas']} respostas] {c['texto']}" for c in res["top_comentarios"])
     conv = "\n".join(f"- [{c['respostas']} respostas] {c['texto']}" for c in res["conversas"]) or "(nenhuma)"
     amostra = "\n".join("- " + t for t in res["amostra_geral"][:150])
+    sin = "\n".join(f"- {x['nome']}: {x['n']} comentários ({x['pct']}%), {x['likes']} likes somados. Exemplos: "
+                    + " | ".join(e["texto"][:120] for e in x["exemplos"][:3]) for x in res["sinais"] if x["n"])
+    big = ", ".join(f"{p} ({n})" for p, n in res["bigramas"]) or "(nenhuma)"
+    bus = "\n".join(f"- \"{b['termo']}\": " + "; ".join(b["sugestoes"]) for b in res.get("buscas", [])) or "(não consegui buscar)"
+    rt = res.get("ritmo")
+    rit = f"{rt['h24']}% dos comentários lidos chegaram nas primeiras 24 h; metade chegou em {rt['metade_h']} h." if rt else "(sem dados de horário)"
     return f"""Você é analista sênior de redes sociais e SEO de um canal de esportes brasileiro no YouTube.
 Vídeo: "{titulo}" · canal {v.get('canal', '')} · {v.get('views', 0)} views · {v.get('likes', 0)} likes · {v.get('n_comentarios', 0)} comentários.
-Métricas calculadas por código (NÃO recalcule): taxa de engajamento por views {mt['taxa_engajamento']}% · {mt['likes_por_mil']} likes a cada mil views · {mt['comentarios_por_mil']} comentários a cada mil views · {res['pct_minutagem']}% dos comentários lidos citam um minuto do vídeo.
-Foram lidos {res['total']} comentários (os mais relevantes).
+Métricas calculadas por código (NÃO recalcule): {linha_metricas(res)}
+{"ATENÇÃO: os dados abaixo são MENSAGENS DO CHAT AO VIVO capturadas durante a transmissão (não são comentários do vídeo). MOMENTOS = minutos da live em que o chat explodiu acima do normal; o minuto conta do início da live. Nos 'comentários com mais likes', o número é quantas vezes a mesma mensagem se repetiu." if chat else ""}
+Foram lidos {res['total']} {"mensagens do chat" if chat else "comentários (os mais relevantes)"}.
+Ritmo da conversa: {rit}
+
+DESEMPENHO CONTRA O PRÓPRIO CANAL (calculado por código, NÃO recalcule):
+{texto_canal(res.get('canal'))}
+
+O QUE AS PESSOAS DIGITAM NA BUSCA DO YOUTUBE (autocomplete real; use para escolher palavras-chave; não é volume):
+{bus}
+
+SINAIS DE DEMANDA NOS COMENTÁRIOS (classificados por regras de texto):
+{sin}
+Pares de palavras mais repetidos: {big}
+Nomes mais citados: {", ".join(f"{n} ({k})" for n, k in res["nomes"]) or "(nenhum)"}
 
 O QUE CADA ALGORITMO MAIS VALORIZA E O MANUAL DE CADA REDE (siga à risca):
 {manual}
@@ -293,11 +544,14 @@ TAREFA:
 4. Sugira cortes para as redes do manual (1 ou 2 por rede). Para cada corte: momento ou tema, título, gancho dos 3 primeiros segundos, texto na tela, duração sugerida, qual sinal do algoritmo ele busca (ex.: compartilhamento, replay, conversa) e notas de 0 a 5 para gancho, compartilhamento, replay e conversa, com base nos comentários.
 5. Monte o pacote de SEO.
 6. Sugira 1 vídeo longo para o YouTube.
+Também faça o DIAGNÓSTICO: em 2 a 3 frases, explique o desempenho do vídeo contra o canal (use os números dados) e o que os títulos que mais performaram têm em comum.
+E os PRÓXIMOS CONTEÚDOS: 3 ideias novas tiradas das perguntas, pedidos e humor dos comentários, cada uma dizendo em qual sinal se baseia e quantos comentários sustentam.
+Para a palavra-chave, prefira termos que aparecem no autocomplete.
 7. Liste alertas: ofensas, ataques a pessoas, spam, ou informações que precisam ser checadas antes de postar.
 Não invente fatos que não estejam nos comentários. Seja específico e curto. Responda em português.
 
 Responda SÓ com JSON neste formato:
-{{"resumo":"3 frases de análise, como num relatório","momentos":[{{"momento":"M1","o_que_aconteceu":"...","reacao":"...","titulo_capitulo":"..."}}],"temas":[{{"tema":"...","exemplo":"...","por_que":"..."}}],"sentimento":{{"positivo":60,"neutro":30,"negativo":10,"emocoes":["..."]}},"cortes":[{{"rede":"TikTok","momento":"M1 ou tema","titulo":"...","gancho":"...","texto_na_tela":"...","duracao":"15 s","sinal":"compartilhamento","notas":{{"gancho":4,"compartilhamento":5,"replay":3,"conversa":2}},"por_que":"..."}}],"seo":{{"palavra_chave":"...","secundarias":["..."],"titulo_youtube":"...","descricao_youtube":"2 linhas","hashtags_youtube":["#..."],"tags_youtube":["..."],"legenda_tiktok":"primeira linha","hashtags_tiktok":["#..."]}},"video_longo":{{"titulo":"...","roteiro":["..."]}},"alertas":["..."]}}
+{{"resumo":"3 frases de análise, como num relatório","momentos":[{{"momento":"M1","o_que_aconteceu":"...","reacao":"...","titulo_capitulo":"..."}}],"temas":[{{"tema":"...","exemplo":"...","por_que":"..."}}],"sentimento":{{"positivo":60,"neutro":30,"negativo":10,"emocoes":["..."]}},"cortes":[{{"rede":"TikTok","momento":"M1 ou tema","titulo":"...","gancho":"...","texto_na_tela":"...","duracao":"15 s","sinal":"compartilhamento","notas":{{"gancho":4,"compartilhamento":5,"replay":3,"conversa":2}},"por_que":"..."}}],"seo":{{"palavra_chave":"...","secundarias":["..."],"titulo_youtube":"...","descricao_youtube":"2 linhas","hashtags_youtube":["#..."],"tags_youtube":["..."],"legenda_tiktok":"primeira linha","hashtags_tiktok":["#..."]}},"video_longo":{{"titulo":"...","roteiro":["..."]}},"diagnostico":"...","proximos_conteudos":[{{"ideia":"...","formato":"TikTok/Shorts/longo...","baseado_em":"perguntas/pedidos/humor/momento","evidencia":"ex.: 23 comentários pedindo..."}}],"alertas":["..."]}}
 
 MOMENTOS CITADOS:
 {mom}
@@ -310,6 +564,69 @@ COMENTÁRIOS QUE GERARAM MAIS CONVERSA (respostas):
 
 OUTROS COMENTÁRIOS (amostra):
 {amostra}"""
+
+
+GENERICOS = set("melhores momentos gols gol ao vivo cazetv completo jogo jogos highlights reação react oficial hoje exemplo fictício "
+                "brasileirão libertadores copa campeonato final semifinal rodada narração cortes corte".split())
+
+
+def confronto(titulo):
+    """Acha 'Time A x Time B' no título (ex.: Palmeiras x Toluca)."""
+    titulo = re.sub(r"(\d)\s*x\s*(\d)", r"\1 x \2", titulo.lower())
+    for parte in re.split(r"[|\-–—:•()\[\]]", titulo):
+        ws = re.findall(r"[a-zà-ú0-9]+", parte)
+        if "x" not in ws:
+            continue
+        i = ws.index("x")
+        esq, dir_ = [], []
+        for w in reversed(ws[:i]):
+            if w.isdigit() and not esq:
+                continue
+            if w in GENERICOS or w.isdigit() or len(esq) == 2:
+                break
+            esq.insert(0, w)
+        for w in ws[i + 1:]:
+            if w.isdigit() and not dir_:
+                continue
+            if w in GENERICOS or w.isdigit() or len(dir_) == 2:
+                break
+            dir_.append(w)
+        if esq and dir_:
+            return f"{' '.join(esq)} x {' '.join(dir_)}"
+    return None
+
+
+def sementes(titulo, res):
+    out = [x for x in [confronto(titulo)] if x]
+    for nome, _ in res.get("nomes", []):
+        if len(out) >= 3:
+            break
+        if nome.lower() not in " ".join(out):
+            out.append(nome.lower())
+    return out
+
+
+def buscas_reais(titulo, res):
+    if res.get("video", {}).get("id") == "demo":
+        return [{"termo": "palmeiras x toluca", "sugestoes": ["palmeiras x toluca melhores momentos", "palmeiras x toluca ao vivo",
+                 "palmeiras x toluca gols", "palmeiras x toluca cazetv", "palmeiras x toluca narração"], "demo": True}]
+    out = []
+    for termo in sementes(titulo, res):
+        sug = sugestoes_busca(termo)
+        if sug:
+            out.append({"termo": termo, "sugestoes": sug})
+    return out
+
+
+def texto_canal(c):
+    if not c or "outlier" not in c:
+        return (c or {}).get("aviso", "(sem comparação com o canal)")
+    l = [f"Comparado com {c['n_base']} {c['nome_formato']} recentes do mesmo canal: {c['outlier']}x a mediana de views "
+         f"({c['mediana_views']}), ritmo de views por dia {c['ritmo_rel']}x a mediana, engajamento {c['eng']}% contra mediana de {c['mediana_eng']}%. "
+         f"O vídeo está no ar há {c['dias_no_ar']} dias."]
+    l.append("Títulos que mais performaram no canal: " + " | ".join(f"{m['titulo']} ({m['x']}x)" for m in c["melhores"]))
+    l.append("Títulos que menos performaram: " + " | ".join(f"{m['titulo']} ({m['x']}x)" for m in c["piores"]))
+    return "\n".join(l)
 
 
 def montar_capitulos(res, ia):
@@ -376,7 +693,23 @@ def processar(job_id, link, titulo_usuario, manual):
         titulo = titulo_usuario or info["titulo"]
         job["etapa"] = f"Analisando {len(coms):,} comentários...".replace(",", ".")
         res = analisar(info, coms)
-        job["etapa"] = "A IA está lendo os comentários..."
+        res["fonte"] = "comentarios"
+        finalizar(job, job_id, info, res, titulo, link, demo, manual)
+    except Exception as e:
+        job.update(status="erro", etapa=str(e) or type(e).__name__)
+
+
+def finalizar(job, job_id, info, res, titulo, link, demo, manual):
+    """Parte comum: comparação com o canal, buscas, IA, capítulos e salvar. Serve para comentários e para chat ao vivo."""
+    if True:
+        try:
+            canal = canal_demo() if demo else (buscar_canal(info["canal_id"], job) if info.get("canal_id") else None)
+            res["canal"] = comparar(info, canal)
+        except Exception as e:
+            res["canal"] = {"aviso": f"Não consegui comparar com o canal: {e}"}
+        job["etapa"] = "Buscando o que as pessoas digitam na busca do YouTube..."
+        res["buscas"] = buscas_reais(titulo, res)
+        job["etapa"] = "A IA está lendo o chat..." if res.get("fonte") == "chat" else "A IA está lendo os comentários..."
         prompt = montar_prompt(titulo, res, manual)
         saida, erro_ia = chamar_ia(prompt)
         ia = None
@@ -386,6 +719,11 @@ def processar(job_id, link, titulo_usuario, manual):
             except Exception:
                 erro_ia = "A IA respondeu num formato inesperado. A resposta crua está abaixo."
         res["capitulos"] = montar_capitulos(res, ia)
+        kw = ((ia or {}).get("seo") or {}).get("palavra_chave")
+        if kw and kw.lower() not in [b["termo"] for b in res["buscas"]]:
+            sug = sugestoes_busca(kw.lower())
+            if sug:
+                res["buscas"].insert(0, {"termo": kw.lower(), "sugestoes": sug})
         res.update({"id": job_id, "criado_em": time.time(), "titulo": titulo, "link": link, "demo": demo,
                     "ia": ia, "erro_ia": erro_ia, "entrada_ia": prompt, "saida_ia": saida or ""})
         res.pop("amostra_geral", None)
@@ -396,8 +734,261 @@ def processar(job_id, link, titulo_usuario, manual):
         except Exception as e:
             res["aviso"] = f"A análise funcionou, mas não consegui salvar no histórico: {e}"
         job.update(status="pronto", etapa="Pronto", resultado=res)
+
+
+# ---------------- 4. chat AO VIVO (API oficial: só funciona enquanto a live está no ar) ----------------
+LIVE_INTERVALO = int(os.environ.get("LIVE_INTERVALO", "10"))    # segundos entre leituras do chat
+LIVE_ORCAMENTO = int(os.environ.get("LIVE_ORCAMENTO", "8000"))  # unidades de cota por captura (de 10.000/dia)
+LIVE_MAX_MSGS = 40000
+CAPTURAS: dict[str, dict] = {}
+
+
+def estado_publico(c):
+    return {k: c.get(k) for k in ("id", "status", "etapa", "titulo", "link", "n", "minutos", "unidades", "orcamento",
+                                  "ultimas", "por_minuto", "criado_em", "inicio_live", "job", "erro")}
+
+
+def guardar_captura(c):
+    try:
+        salvar({"id": c["id"], "criado_em": c["criado_em"], "titulo": c["titulo"], "link": c["link"],
+                **{k: v for k, v in c.items() if k not in ("parar",)}})
+        c["salvo_em"] = time.time()
     except Exception as e:
-        job.update(status="erro", etapa=str(e) or type(e).__name__)
+        c["aviso_banco"] = str(e)[:200]
+
+
+def info_live(vid):
+    it = yt_get("videos", {"part": "snippet,liveStreamingDetails,statistics", "id": vid}).get("items", [])
+    if not it:
+        raise ValueError("Vídeo não encontrado. Confira o link.")
+    return it[0]
+
+
+def capturar(cid):
+    c = CAPTURAS[cid]
+    try:
+        if c.get("demo"):
+            return capturar_demo(c)
+        vid = id_do_video(c["link"])
+        espera_ate = time.time() + 4 * 3600
+        while not c["parar"]:
+            v = info_live(vid)
+            c["unidades"] += 1
+            ld = v.get("liveStreamingDetails") or {}
+            c["titulo"] = c["titulo"] or v["snippet"].get("title", "")
+            c["canal_id"] = v["snippet"].get("channelId", "")
+            if ld.get("actualEndTime"):
+                raise ValueError("Essa live já terminou. O YouTube só entrega o chat enquanto a live está no ar. "
+                                 "Para uma live que já acabou, use 'Analisar comentários'.")
+            if not ld:
+                raise ValueError("Esse link não é de uma live. Para vídeos normais, use 'Analisar comentários'.")
+            if ld.get("activeLiveChatId"):
+                c["chat_id"] = ld["activeLiveChatId"]
+                c["inicio_live"] = ts(ld.get("actualStartTime")) or time.time()
+                break
+            if time.time() > espera_ate:
+                raise ValueError("A live não começou em 4 horas. Captura cancelada.")
+            c["etapa"] = "Live agendada. Esperando começar (confiro a cada 2 minutos)..."
+            for _ in range(120):
+                if c["parar"]:
+                    break
+                time.sleep(1)
+        token, ultima_checagem = c.get("token"), time.time()
+        while not c["parar"]:
+            if c["unidades"] + 5 > c["orcamento"]:
+                c["etapa"] = "Parei para não estourar a cota grátis do dia. Analisando o que foi capturado."
+                break
+            p = {"liveChatId": c["chat_id"], "part": "snippet", "maxResults": 2000}
+            if token:
+                p["pageToken"] = token
+            try:
+                d = yt_get("liveChatMessages", p)
+            except ValueError as e:
+                if "liveChatEnded" in str(e) or "não está mais" in str(e):
+                    c["etapa"] = "A live terminou. Analisando..."
+                    break
+                raise
+            c["unidades"] += 5
+            for it in d.get("items", []):
+                sn = it.get("snippet", {})
+                texto = (sn.get("textMessageDetails") or {}).get("messageText") or sn.get("displayMessage") or ""
+                if not texto:
+                    continue
+                t = ts(sn.get("publishedAt")) or time.time()
+                minuto = max(0, int((t - c["inicio_live"]) // 60))
+                c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
+                c["n"] += 1
+                msg = {"t": round(t - c["inicio_live"]), "texto": texto[:300]}
+                if sn.get("type") == "superChatEvent":
+                    msg["super"] = True
+                if len(c["msgs"]) < LIVE_MAX_MSGS:
+                    c["msgs"].append(msg)
+                elif random.random() < LIVE_MAX_MSGS / c["n"]:
+                    c["msgs"][random.randrange(LIVE_MAX_MSGS)] = msg  # amostra justa quando passa do limite
+            c["ultimas"] = [m["texto"] for m in c["msgs"][-5:]]
+            c["minutos"] = len(c["por_minuto"])
+            token = c["token"] = d.get("nextPageToken")
+            c["etapa"] = f"Capturando o chat ao vivo... {c['n']:,} mensagens".replace(",", ".")
+            if d.get("offlineAt"):
+                c["etapa"] = "A live terminou. Analisando..."
+                break
+            if time.time() - c.get("salvo_em", 0) > 300:
+                guardar_captura(c)
+            if time.time() - ultima_checagem > 600:  # confere se a live acabou
+                ultima_checagem = time.time()
+                c["unidades"] += 1
+                if (info_live(vid).get("liveStreamingDetails") or {}).get("actualEndTime"):
+                    c["etapa"] = "A live terminou. Analisando..."
+                    break
+            # Chat gigante (veio o máximo de 2000): lê mais rápido para não achatar os picos,
+            # mas sempre dividindo a cota que sobra pelas horas que ainda podem faltar de live.
+            fim_previsto = max(c["inicio_live"] + 4 * 3600, time.time() + 1800)
+            chamadas_restantes = max((c["orcamento"] - c["unidades"]) / 5, 1)
+            ritmo_minimo = (fim_previsto - time.time()) / chamadas_restantes
+            yt_min = (d.get("pollingIntervalMillis") or 0) / 1000
+            cheio = len(d.get("items", [])) >= 2000
+            c["saturado"] = c.get("saturado", 0) + (1 if cheio else 0)
+            espera = max(2 if cheio else LIVE_INTERVALO, yt_min, ritmo_minimo)
+            fim = time.time() + espera
+            while time.time() < fim and not c["parar"]:
+                time.sleep(min(1, fim - time.time()))
+        analisar_captura(c)
+    except Exception as e:
+        c.update(status="erro", etapa=str(e) or type(e).__name__, erro=True)
+        if c.get("msgs"):
+            guardar_captura(c)
+
+
+def capturar_demo(c):
+    rnd = random.Random(5)
+    c["titulo"] = c["titulo"] or "LIVE FICTÍCIA: PALMEIRAS X TOLUCA AO VIVO"
+    c["inicio_live"] = time.time() - 100 * 60
+    base = ["vamo verdão", "que jogo", "CAZÉ", "salve do RJ", "kkkkk", "juiz ladrão", "manda salve", "delay grande hoje",
+            "alguém sabe o placar do outro jogo?", "faz o react do gol depois", "chat tá voando"]
+    picos = {23: ["GOOOOOOL", "GOL DO SOSA", "SOSA 💚💚", "QUE GOLAÇO", "Soseiras ataca"],
+             51: ["PÊNALTI", "foi pênalti sim", "VAR VAR VAR", "roubado", "simulou"],
+             78: ["NARRADOR KKKKK", "o grito kkkkk", "clipa isso", "caiu da cadeira kkk"]}
+    for minuto in range(100):
+        k = 40 + rnd.randint(0, 20)
+        for p, fr in picos.items():
+            if abs(minuto - p) <= 1:
+                k += 260 if minuto == p else 90
+        for _ in range(k):
+            texto = rnd.choice(picos[min(picos, key=lambda p: abs(p - minuto))]) if any(abs(minuto - p) <= 1 for p in picos) and rnd.random() < .7 else rnd.choice(base)
+            c["msgs"].append({"t": minuto * 60 + rnd.randint(0, 59), "texto": texto})
+            c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
+            c["n"] += 1
+    c["minutos"] = 100
+    analisar_captura(c)
+
+
+def analisar_chat(info, msgs, por_minuto):
+    """Acha os minutos em que o chat explodiu (comparado com o ritmo normal ao redor) e o que foi dito neles."""
+    n = max((int(k) for k in por_minuto), default=0) + 1
+    linha = [por_minuto.get(str(i), 0) for i in range(n)]
+    base = []
+    for i in range(n):
+        viz = linha[max(0, i - 10):i] + linha[i + 1:i + 11]
+        base.append(max(statistics.median(viz) if viz else 1, 1))
+    score = [linha[i] / base[i] for i in range(n)]
+    cand = [i for i in range(n) if linha[i] >= 10 and score[i] >= 1.6 and linha[i] == max(linha[max(0, i - 1):i + 2])]
+    cand.sort(key=lambda i: -score[i])
+    esc = []
+    for i in cand:
+        if all(abs(i - e) >= 3 for e in esc):
+            esc.append(i)
+        if len(esc) == 6:
+            break
+    esc.sort()
+    por_min_msgs = collections.defaultdict(list)
+    for m in msgs:
+        por_min_msgs[m["t"] // 60].append(m)
+    geral = collections.Counter(dict(palavras([m["texto"] for m in msgs], 400)))
+    total = max(len(msgs), 1)
+    momentos = []
+    for k, i in enumerate(esc, 1):
+        ms = [m for j in (i - 1, i, i + 1) for m in por_min_msgs.get(j, [])]
+        pal = palavras([m["texto"] for m in ms], 30)
+        dist = sorted(((w, c) for w, c in pal if c >= 3 and c / max(len(ms), 1) > 3 * geral.get(w, 0) / total),
+                      key=lambda x: -x[1])[:8]
+        rep = collections.Counter(normaliza(m["texto"]) for m in ms)
+        amostra = [{"texto": t, "likes": q} for t, q in rep.most_common(40)]
+        momentos.append({"id": f"M{k}", "inicio": i * 60, "rotulo": fmt_tempo(i * 60), "citacoes": len(ms), "likes": 0,
+                         "acima": round(score[i], 1), "palavras": pal[:6], "distintas": dist, "amostra": amostra})
+    if momentos:
+        mx = max(m["acima"] for m in momentos)
+        for m in momentos:
+            m["prioridade"] = round(100 * m["acima"] / mx)
+    coms = [{"texto": m["texto"], "likes": 0, "respostas": 0} for m in msgs]
+    rep = collections.Counter(normaliza(m["texto"]) for m in msgs)
+    supers = [m["texto"] for m in msgs if m.get("super")][:10]
+    return {"video": info, "total": len(msgs), "passo": 60, "linha": linha, "momentos": momentos, "fonte": "chat",
+            "metricas": {"msgs_por_minuto": round(sum(linha) / max(n, 1), 1), "pico_por_minuto": max(linha or [0]),
+                         "minutos": n, "superchats": len([m for m in msgs if m.get("super")])},
+            "conversas": [], "com_minutagem": 0, "pct_minutagem": 0, "superchats": supers,
+            "top_comentarios": [{"texto": t, "likes": q, "respostas": 0} for t, q in rep.most_common(15)],
+            "palavras": palavras([m["texto"] for m in msgs], 15),
+            "emojis": collections.Counter(e for m in msgs for e in EMOJI.findall(m["texto"])).most_common(8),
+            "bigramas": bigramas([m["texto"] for m in msgs]), "sinais": sinais(coms), "nomes": nomes(coms), "ritmo": None,
+            "amostra_geral": [m["texto"] for m in random.Random(1).sample(msgs, min(200, len(msgs)))]}
+
+
+def normaliza(t):
+    t = re.sub(r"(.)\1{2,}", r"\1\1", t.strip().lower())
+    return re.sub(r"\s+", " ", t)[:120]
+
+
+def analisar_captura(c):
+    if not c["msgs"]:
+        raise ValueError("Nenhuma mensagem foi capturada. O chat pode estar desativado ou só para membros.")
+    c.update(status="analisando", etapa=f"Analisando {c['n']:,} mensagens do chat...".replace(",", "."))
+    guardar_captura(c)
+    info = {"id": "demo" if c.get("demo") else id_do_video(c["link"]), "titulo": c["titulo"], "canal": c.get("canal", ""),
+            "canal_id": c.get("canal_id", ""), "live": True, "duracao": len(c["por_minuto"]) * 60, "views": 0, "likes": 0,
+            "n_comentarios": 0, "publicado_ts": c.get("inicio_live")}
+    if not c.get("demo"):
+        try:
+            v = info_live(info["id"])
+            st = v.get("statistics", {})
+            info.update(canal=v["snippet"].get("channelTitle", ""), views=int(st.get("viewCount", 0)),
+                        likes=int(st.get("likeCount", 0)), n_comentarios=int(st.get("commentCount", 0)))
+        except Exception:
+            pass
+    res = analisar_chat(info, c["msgs"], c["por_minuto"])
+    job_id = "live_" + c["id"][4:]
+    JOBS[job_id] = job = {"status": "rodando", "etapa": "Analisando o chat..."}
+    c["job"] = job_id
+    finalizar(job, job_id, info, res, c["titulo"], c["link"], bool(c.get("demo")), c["manual"])
+    c.update(status="pronto", etapa="Pronto. A análise do chat está no histórico.", msgs=[])
+    guardar_captura(c)  # guarda só o resumo; as mensagens ficam dentro da análise (amostras)
+
+
+def iniciar_captura(link, titulo, manual, cid=None, anterior=None):
+    cid = cid or "cap_" + uuid.uuid4().hex[:10]
+    c = anterior or {"id": cid, "status": "capturando", "etapa": "Conectando ao chat...", "link": link, "titulo": titulo,
+                     "manual": manual, "criado_em": time.time(), "n": 0, "minutos": 0, "unidades": 0,
+                     "orcamento": LIVE_ORCAMENTO, "msgs": [], "por_minuto": {}, "ultimas": [],
+                     "demo": link.strip().lower() == "demo-live"}
+    c["parar"] = False
+    CAPTURAS[cid] = c
+    threading.Thread(target=capturar, args=(cid,), daemon=True).start()
+    return c
+
+
+def retomar_capturas():
+    """Se o servidor reiniciou no meio de uma live, continua de onde parou (perde só o intervalo em que ficou fora)."""
+    try:
+        for c in capturas_salvas():
+            if c.get("status") == "capturando" and time.time() - c.get("criado_em", 0) < 8 * 3600 and c["id"] not in CAPTURAS:
+                c["etapa"] = "O servidor reiniciou; retomando a captura..."
+                iniciar_captura(c["link"], c["titulo"], c["manual"], c["id"], c)
+    except Exception:
+        pass
+
+
+@app.on_event("startup")
+def ao_iniciar():
+    threading.Thread(target=retomar_capturas, daemon=True).start()
 
 
 # ---------------- rotas ----------------
@@ -449,6 +1040,51 @@ def api_item(aid: str):
 def api_apagar(aid: str):
     apagar(aid)
     return {"ok": True}
+
+
+@app.post("/api/live/iniciar")
+def api_live_iniciar(p: Pedido):
+    link = p.link.strip()
+    if not link:
+        raise HTTPException(400, "Cole o link da live.")
+    if link.lower() != "demo-live":
+        if not YT_KEY:
+            raise HTTPException(400, "Falta configurar a chave da API do YouTube (YOUTUBE_API_KEY) no servidor.")
+        try:
+            vid = id_do_video(link)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        for c in CAPTURAS.values():
+            if c["status"] == "capturando" and c["link"] != "demo-live" and id_do_video(c["link"]) == vid:
+                return estado_publico(c)
+    return estado_publico(iniciar_captura(link, p.titulo.strip(), p.manual.strip() or MANUAL_PADRAO))
+
+
+@app.get("/api/live")
+def api_live_lista():
+    return [estado_publico(c) for c in sorted(CAPTURAS.values(), key=lambda c: -c["criado_em"])][:10]
+
+
+@app.get("/api/live/{cid}")
+def api_live_estado(cid: str):
+    if cid not in CAPTURAS:
+        raise HTTPException(404, "Captura não encontrada.")
+    return estado_publico(CAPTURAS[cid])
+
+
+@app.post("/api/live/{cid}/parar")
+def api_live_parar(cid: str):
+    if cid not in CAPTURAS:
+        raise HTTPException(404, "Captura não encontrada.")
+    CAPTURAS[cid]["parar"] = True
+    CAPTURAS[cid]["etapa"] = "Parando e analisando o que foi capturado..."
+    return estado_publico(CAPTURAS[cid])
+
+
+@app.get("/api/ping")
+def api_ping():
+    """Para um serviço grátis de 'ping' (ex.: cron-job.org) manter o servidor acordado durante a live."""
+    return {"ok": True, "capturando": sum(1 for c in CAPTURAS.values() if c["status"] == "capturando")}
 
 
 @app.get("/api/config")
