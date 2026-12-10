@@ -436,7 +436,7 @@ def comparar(info, canal, agora=None):
         if alvo["publicado"]:
             vids.append(alvo)
     for v in vids:
-        v["dias"] = max((agora - v["publicado"]) / 86400, 1 / 24)
+        v["dias"] = max((agora - v["publicado"]) / 86400, 1)  # menos de 1 dia contaria como 1 dia, senão o ritmo fica inflado
         v["vpd"] = v["views"] / v["dias"]
         v["eng"] = 100 * (v["likes"] + v["comentarios"]) / max(v["views"], 1)
     if "vpd" not in alvo:
@@ -546,7 +546,7 @@ TAREFA:
 3. Estime o SENTIMENTO geral dos comentários (percentuais positivo/neutro/negativo somando 100) e as principais emoções. Deixe claro que é estimativa.
 4. Sugira cortes para as redes do manual (1 ou 2 por rede). Para cada corte: momento ou tema, título, gancho dos 3 primeiros segundos, texto na tela, duração sugerida, qual sinal do algoritmo ele busca (ex.: compartilhamento, replay, conversa) e notas de 0 a 5 para gancho, compartilhamento, replay e conversa, com base nos comentários.
 5. Monte o pacote de SEO.
-6. Sugira 1 vídeo longo para o YouTube.
+6. Sugira 1 vídeo longo para o YouTube (roteiro em tópicos, SEM inventar minutagens que não estão nos dados).
 Também faça o DIAGNÓSTICO: em 2 a 3 frases, explique o desempenho do vídeo contra o canal (use os números dados) e o que os títulos que mais performaram têm em comum.
 E os PRÓXIMOS CONTEÚDOS: 3 ideias novas tiradas das perguntas, pedidos e humor dos comentários, cada uma dizendo em qual sinal se baseia e quantos comentários sustentam.
 Para a palavra-chave, prefira termos que aparecem no autocomplete.
@@ -887,11 +887,15 @@ def capturar_demo(c):
 
 def analisar_chat(info, msgs, por_minuto):
     """Acha os minutos em que o chat explodiu (comparado com o ritmo normal ao redor) e o que foi dito neles."""
-    n = max((int(k) for k in por_minuto), default=0) + 1
-    linha = [por_minuto.get(str(i), 0) for i in range(n)]
+    mins = [int(k) for k, v in por_minuto.items() if v]
+    ini = min(mins, default=0)  # captura pode começar no meio da live: a régua só olha o trecho capturado
+    n = max(mins, default=0) - ini + 1
+    linha = [por_minuto.get(str(ini + i), 0) for i in range(n)]
     base = []
     for i in range(n):
         viz = linha[max(0, i - 10):i] + linha[i + 1:i + 11]
+        if len(viz) < 6:
+            viz = linha[:i] + linha[i + 1:]
         base.append(max(statistics.median(viz) if viz else 1, 1))
     score = [linha[i] / base[i] for i in range(n)]
     cand = [i for i in range(n) if linha[i] >= 10 and score[i] >= 1.6 and linha[i] == max(linha[max(0, i - 1):i + 2])]
@@ -905,7 +909,7 @@ def analisar_chat(info, msgs, por_minuto):
     esc.sort()
     por_min_msgs = collections.defaultdict(list)
     for m in msgs:
-        por_min_msgs[m["t"] // 60].append(m)
+        por_min_msgs[m["t"] // 60 - ini].append(m)
     geral = collections.Counter(dict(palavras([m["texto"] for m in msgs], 400)))
     total = max(len(msgs), 1)
     momentos = []
@@ -916,7 +920,7 @@ def analisar_chat(info, msgs, por_minuto):
                       key=lambda x: -x[1])[:8]
         rep = collections.Counter(normaliza(m["texto"]) for m in ms)
         amostra = [{"texto": t, "likes": q} for t, q in rep.most_common(40)]
-        momentos.append({"id": f"M{k}", "inicio": i * 60, "rotulo": fmt_tempo(i * 60), "citacoes": len(ms), "likes": 0,
+        momentos.append({"id": f"M{k}", "inicio": (ini + i) * 60, "rotulo": fmt_tempo((ini + i) * 60), "citacoes": len(ms), "likes": 0,
                          "acima": round(score[i], 1), "palavras": pal[:6], "distintas": dist, "amostra": amostra})
     if momentos:
         mx = max(m["acima"] for m in momentos)
@@ -925,7 +929,7 @@ def analisar_chat(info, msgs, por_minuto):
     coms = [{"texto": m["texto"], "likes": 0, "respostas": 0} for m in msgs]
     rep = collections.Counter(normaliza(m["texto"]) for m in msgs)
     supers = [m["texto"] for m in msgs if m.get("super")][:10]
-    return {"video": info, "total": len(msgs), "passo": 60, "linha": linha, "momentos": momentos, "fonte": "chat",
+    return {"video": info, "total": len(msgs), "passo": 60, "offset": ini * 60, "linha": linha, "momentos": momentos, "fonte": "chat",
             "metricas": {"msgs_por_minuto": round(sum(linha) / max(n, 1), 1), "pico_por_minuto": max(linha or [0]),
                          "minutos": n, "superchats": len([m for m in msgs if m.get("super")])},
             "conversas": [], "com_minutagem": 0, "pct_minutagem": 0, "superchats": supers,
@@ -1025,7 +1029,7 @@ def api_historico():
     for x in listar():
         if "momentos" not in x:
             continue
-        lista.append({k: x.get(k) for k in ("id", "criado_em", "titulo", "link", "total", "demo")} |
+        lista.append({k: x.get(k) for k in ("id", "criado_em", "titulo", "link", "total", "demo", "fonte")} |
                      {"n_momentos": len(x["momentos"]), "com_ia": bool(x.get("ia")),
                       "taxa_engajamento": (x.get("metricas") or {}).get("taxa_engajamento")})
     return lista
