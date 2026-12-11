@@ -484,11 +484,41 @@ def bloco_momento(m, chat):
     if chat:
         dist = ", ".join(f"{w} ({n})" for w, n in m.get("distintas", [])) or "(nenhuma)"
         msgs = "\n".join(f"- {c['texto']}" for c in m["amostra"][:30])
+        narr = ""
+        if m.get("narracao"):
+            narr = (f"\nO QUE A NARRAÇÃO DISSE NESSE TRECHO (transcrição automática, pode ter erros): " + " / ".join(m["narracao"])
+                    + (f"\nEventos detectados na narração: {', '.join(m['eventos'])}" if m.get("eventos") else ""))
         return (f"### {m['id']} · minuto {m['rotulo']} da live · {m['citacoes']} mensagens no pico ({m.get('acima', '?')}x o normal do chat)\n"
-                f"Palavras mais repetidas: {pal}\nPalavras que explodiram só neste pico: {dist}\nMensagens:\n{msgs}")
+                f"Palavras mais repetidas: {pal}\nPalavras que explodiram só neste pico: {dist}{narr}\nMensagens:\n{msgs}")
     coms = "\n".join(f"- [{c['likes']} likes] {c['texto']}" for c in m["amostra"][:25])
     return (f"### {m['id']} · {m['rotulo']} do vídeo · citado em {m['citacoes']} comentários ({m['likes']} likes somados)\n"
             f"Palavras mais repetidas (contadas por código): {pal}\nComentários:\n{coms}")
+
+
+def linha_do_tempo(res):
+    ev = [x for x in res.get("narracao") or [] if x.get("eventos")]
+    chat_ev = "".join(f"- {e['rotulo']} [{e['evento']}] {e['n']} mensagens ({e['pct']}% do minuto), ex.: {e['exemplo'][:80]}\n"
+                      for e in res.get("eventos_chat") or [])
+    pre = ("LANCES DETECTADOS NO CHAT (muita gente escrevendo a mesma coisa no mesmo minuto; horário = primeiras reações):\n"
+           + chat_ev + "\n") if chat_ev else ""
+    if not ev:
+        return pre
+    linhas = "\n".join(f"- {fmt_tempo(x['t'])} [{', '.join(x['eventos'])}] {x['texto'][:160]}" for x in ev[-40:])
+    return pre + ("LANCES DETECTADOS NA NARRAÇÃO (transcrição automática do áudio da live; use para saber O QUE aconteceu em cada pico "
+            "e para dar prioridade a cortes de lances confirmados):\n" + linhas + "\n\n")
+
+
+def texto_candidatos(res):
+    cs = res.get("candidatos") or []
+    if not cs:
+        return "CANDIDATOS A CORTE COM MINUTAGEM: nenhum (não houve lance nem pico forte o bastante).\n\n"
+    linhas = "\n".join(
+        f"- {c['id']} · {c['rotulo']} · lance: {c['lance']}{(' (' + ', '.join(c['eventos']) + ')') if c['eventos'] else ''}"
+        f" · chat {c['acima']}x o normal · nota {c['nota']}" + (f" · confirmado por: {', '.join(c['confirmado_por'])}" if c.get('confirmado_por') else "")
+        + (f" · no chat: {'; '.join(c['chat_ev'])}" if c.get('chat_ev') else "") + (f" · narração: {' / '.join(c['narracao'])[:220]}" if c['narracao'] else "")
+        for c in cs)
+    return ("CANDIDATOS A CORTE COM MINUTAGEM (montados pelo código juntando narração e chat; o tempo conta do início da live/vídeo):\n"
+            + linhas + "\n\n")
 
 
 def linha_metricas(res):
@@ -500,8 +530,47 @@ def linha_metricas(res):
             f"{mt['comentarios_por_mil']} comentários a cada mil views · {res['pct_minutagem']}% dos comentários lidos citam um minuto do vídeo.")
 
 
+def forca_material(res):
+    """Mede, por código, se há material forte para cortes. Evita a IA forçar ideia onde não tem."""
+    ms = res.get("momentos") or []
+    if res.get("fonte") == "chat":
+        mpm = (res.get("metricas") or {}).get("msgs_por_minuto", 0)
+        melhor = max(ms, key=lambda m: m.get("acima", 0), default=None)
+        acima, vol = (melhor.get("acima", 0), melhor["citacoes"]) if melhor else (0, 0)
+        if melhor and acima >= 3 and vol >= 150:
+            nivel = "forte"
+        elif melhor and acima >= 2 and vol >= 60:
+            nivel = "médio"
+        else:
+            nivel = "fraco"
+        motivo = (f"{res['total']} mensagens, média de {mpm} por minuto; maior pico: "
+                  + (f"{vol} mensagens em 3 min, {acima}x o normal" if melhor else "nenhum pico acima do normal"))
+        fortes = {"GOL", "PÊNALTI", "CARTÃO VERMELHO", "NA TRAVE", "DEFESA"}
+        confirmados = sorted({e for m in ms for e in m.get("eventos", []) if e in fortes and m.get("acima", 0) >= 1.5})
+        if confirmados:
+            motivo += f"; a narração confirma lance forte em pico: {', '.join(confirmados)}"
+            nivel = {"fraco": "médio", "médio": "forte"}.get(nivel, nivel)
+        min_ideia = max(8, int(res["total"] * 0.03))
+    else:
+        top_m = max((m["citacoes"] for m in ms), default=0)
+        top_l = max((c["likes"] for c in res.get("top_comentarios", [])), default=0)
+        if top_m >= 30 or top_l >= 1000:
+            nivel = "forte"
+        elif top_m >= 10 or top_l >= 200:
+            nivel = "médio"
+        else:
+            nivel = "fraco"
+        motivo = f"{res['total']} comentários lidos; momento mais citado: {top_m} comentários; comentário com mais likes: {top_l}"
+        min_ideia = max(5, int(res["total"] * 0.02))
+    regra = {"forte": "pode sugerir cortes para os momentos fortes (no máximo 2 por rede, só nas redes certas).",
+             "médio": "no máximo 2 cortes NO TOTAL, só do melhor momento, e só se ele cumprir a regra abaixo.",
+             "fraco": "o padrão é NENHUM corte. Só sugira 1 se houver um lance visual inegável citado várias vezes."}[nivel]
+    return {"nivel": nivel, "motivo": motivo, "regra": regra, "min_ideia": min_ideia}
+
+
 def montar_prompt(titulo, res, manual):
     v, mt = res["video"], res["metricas"]
+    forca = res["forca"] = forca_material(res)
     chat = res.get("fonte") == "chat"
     mom = "\n\n".join(bloco_momento(m, chat) for m in res["momentos"]) or "(nenhum momento encontrado)"
     top = "\n".join(f"- [{c['likes']} likes, {c['respostas']} respostas] {c['texto']}" for c in res["top_comentarios"])
@@ -526,7 +595,7 @@ DESEMPENHO CONTRA O PRÓPRIO CANAL (calculado por código, NÃO recalcule):
 O QUE AS PESSOAS DIGITAM NA BUSCA DO YOUTUBE (autocomplete real; use para escolher palavras-chave; não é volume):
 {bus}
 
-SINAIS DE DEMANDA NOS COMENTÁRIOS (classificados por regras de texto):
+{linha_do_tempo(res)}{texto_candidatos(res)}SINAIS DE DEMANDA NOS COMENTÁRIOS (classificados por regras de texto):
 {sin}
 Pares de palavras mais repetidos: {big}
 Nomes mais citados: {", ".join(f"{n} ({k})" for n, k in res["nomes"]) or "(nenhum)"}
@@ -540,21 +609,33 @@ REGRAS DE SEO:
 - TikTok: palavra-chave no texto na tela dos 3 primeiros segundos, na primeira frase falada e na primeira linha da legenda; 3 a 5 hashtags.
 - Não use palavra-chave que não tenha relação com o vídeo (sem clickbait enganoso).
 
+FORÇA DO MATERIAL (medida pelo código): {forca['nivel'].upper()} · {forca['motivo']}
+Regra de quantidade: {forca['regra']}
+
+SEJA EXIGENTE. Você é avaliado por NÃO desperdiçar o tempo do time com cortes que não vão engajar.
+Só vira CORTE um momento que tenha AO MESMO TEMPO:
+ (a) um acontecimento VISUAL e que se entende sozinho em poucos segundos (gol, defesa, lance bizarro, briga, reação do narrador/comentarista, comemoração, fala marcante), e
+ (b) prova nos dados: pico claro no chat/comentários OU comentários com muitos likes falando DAQUILO.
+NÃO são material de corte: cumprimentos ("boa noite", "salve"), conversa sobre apostas/odds, spam e golpes, perguntas soltas, debate técnico sem lance marcante, reclamação genérica, mensagens de pouca gente.
+Se não houver nada que cumpra (a) e (b), devolva "cortes": [] e explique no "veredito". Dizer "não vale corte" é uma resposta CERTA e valiosa.
+Nunca sugira o mesmo corte reescrito para várias redes só para preencher: indique só as redes onde aquele formato realmente funciona.
+
 TAREFA:
-1. Para cada MOMENTO citado (M1, M2...), diga o que provavelmente acontece nele, só com base nos comentários, como o público reagiu e um título curto de capítulo (até 40 caracteres, com palavra-chave).
-2. Liste de 3 a 5 TEMAS do público (piadas, apelidos, pedidos, críticas, perguntas), com um comentário de exemplo e por que importa para as redes.
-3. Estime o SENTIMENTO geral dos comentários (percentuais positivo/neutro/negativo somando 100) e as principais emoções. Deixe claro que é estimativa.
-4. Sugira cortes para as redes do manual (1 ou 2 por rede). Para cada corte: momento ou tema, título, gancho dos 3 primeiros segundos, texto na tela, duração sugerida, qual sinal do algoritmo ele busca (ex.: compartilhamento, replay, conversa) e notas de 0 a 5 para gancho, compartilhamento, replay e conversa, com base nos comentários.
-5. Monte o pacote de SEO.
-6. Sugira 1 vídeo longo para o YouTube (roteiro em tópicos, SEM inventar minutagens que não estão nos dados).
-Também faça o DIAGNÓSTICO: em 2 a 3 frases, explique o desempenho do vídeo contra o canal (use os números dados) e o que os títulos que mais performaram têm em comum.
-E os PRÓXIMOS CONTEÚDOS: 3 ideias novas tiradas das perguntas, pedidos e humor dos comentários, cada uma dizendo em qual sinal se baseia e quantos comentários sustentam.
-Para a palavra-chave, prefira termos que aparecem no autocomplete.
-7. Liste alertas: ofensas, ataques a pessoas, spam, ou informações que precisam ser checadas antes de postar.
-Não invente fatos que não estejam nos comentários. Seja específico e curto. Responda em português.
+1. VEREDITO: vale ou não vale fazer corte deste material? Explique em 1 frase com números dos dados e diga o que faltou (se faltou).
+2. Para cada MOMENTO (M1, M2...), diga o que provavelmente aconteceu, só com base nas mensagens, como o público reagiu, um título curto de capítulo (até 40 caracteres) e se ele "vale_corte" (true/false).
+3. Liste até 4 TEMAS do público que realmente apareceram em várias mensagens (com exemplo e contagem aproximada). Pode ser menos.
+4. SENTIMENTO estimado (positivo/neutro/negativo somando 100) e emoções. É estimativa.
+5. CORTES: só os que passaram na regra acima. Para cada um: rede, momento, título, gancho dos 3 primeiros segundos, texto na tela, duração, sinal do algoritmo buscado, notas 0-5 (gancho, compartilhamento, replay, conversa), "evidencia" (número + uma mensagem real que prova) e "confianca" (alta ou média; se seria baixa, não sugira).
+6. Pacote de SEO (sempre útil para o vídeo/VOD, mesmo sem cortes).
+7. VÍDEO LONGO: só se os dados sustentarem um tema forte; senão "video_longo": null. Roteiro em tópicos, SEM inventar minutagens.
+8. DIAGNÓSTICO: 2 a 3 frases sobre o desempenho contra o canal, usando os números dados.
+9. PRÓXIMOS CONTEÚDOS: só ideias sustentadas por pelo menos {forca['min_ideia']} mensagens sobre o mesmo assunto; pode ser lista vazia. Diga quantas mensagens sustentam cada uma.
+10. ALERTAS: ofensas, ataques, spam/golpe, apostas, informações a checar.
+11. PAUTA DE CORTES PARA O EDITOR: escolha de 5 a 10 dos CANDIDATOS acima (use o id C1, C2...), os melhores para virar vídeo curto. Se menos candidatos valerem a pena, liste só esses, nunca invente candidato. Para cada um: início e fim (pode ajustar até 30 s em relação ao candidato, para pegar o lance inteiro e a reação), título, rede principal e gancho. Ordene por tempo.
+Para a palavra-chave, prefira termos que aparecem no autocomplete. Não invente fatos. Seja específico e curto. Responda em português.
 
 Responda SÓ com JSON neste formato:
-{{"resumo":"3 frases de análise, como num relatório","momentos":[{{"momento":"M1","o_que_aconteceu":"...","reacao":"...","titulo_capitulo":"..."}}],"temas":[{{"tema":"...","exemplo":"...","por_que":"..."}}],"sentimento":{{"positivo":60,"neutro":30,"negativo":10,"emocoes":["..."]}},"cortes":[{{"rede":"TikTok","momento":"M1 ou tema","titulo":"...","gancho":"...","texto_na_tela":"...","duracao":"15 s","sinal":"compartilhamento","notas":{{"gancho":4,"compartilhamento":5,"replay":3,"conversa":2}},"por_que":"..."}}],"seo":{{"palavra_chave":"...","secundarias":["..."],"titulo_youtube":"...","descricao_youtube":"2 linhas","hashtags_youtube":["#..."],"tags_youtube":["..."],"legenda_tiktok":"primeira linha","hashtags_tiktok":["#..."]}},"video_longo":{{"titulo":"...","roteiro":["..."]}},"diagnostico":"...","proximos_conteudos":[{{"ideia":"...","formato":"TikTok/Shorts/longo...","baseado_em":"perguntas/pedidos/humor/momento","evidencia":"ex.: 23 comentários pedindo..."}}],"alertas":["..."]}}
+{{"veredito":{{"vale_corte":true,"motivo":"...","o_que_faltou":"..."}},"resumo":"3 frases de análise, como num relatório","momentos":[{{"momento":"M1","o_que_aconteceu":"...","reacao":"...","titulo_capitulo":"...","vale_corte":true}}],"temas":[{{"tema":"...","exemplo":"...","por_que":"..."}}],"sentimento":{{"positivo":60,"neutro":30,"negativo":10,"emocoes":["..."]}},"cortes":[{{"rede":"TikTok","momento":"M1 ou tema","titulo":"...","gancho":"...","texto_na_tela":"...","duracao":"15 s","sinal":"compartilhamento","notas":{{"gancho":4,"compartilhamento":5,"replay":3,"conversa":2}},"evidencia":"ex.: 312 mensagens no minuto, 'GOL DO SOSA' repetido 169x","confianca":"alta","por_que":"..."}}],"seo":{{"palavra_chave":"...","secundarias":["..."],"titulo_youtube":"...","descricao_youtube":"2 linhas","hashtags_youtube":["#..."],"tags_youtube":["..."],"legenda_tiktok":"primeira linha","hashtags_tiktok":["#..."]}},"video_longo":{{"titulo":"...","roteiro":["..."]}} ou null,"diagnostico":"...","proximos_conteudos":[{{"ideia":"...","formato":"TikTok/Shorts/longo...","baseado_em":"perguntas/pedidos/humor/momento","evidencia":"ex.: 23 comentários pedindo..."}}],"pauta":[{{"candidato":"C1","inicio":"23:05","fim":"23:50","titulo":"...","rede":"TikTok","gancho":"...","por_que":"..."}}],"alertas":["..."]}}
 
 MOMENTOS CITADOS:
 {mom}
@@ -710,6 +791,7 @@ def finalizar(job, job_id, info, res, titulo, link, demo, manual):
             res["canal"] = comparar(info, canal)
         except Exception as e:
             res["canal"] = {"aviso": f"Não consegui comparar com o canal: {e}"}
+        res["candidatos"] = candidatos_corte(res)
         job["etapa"] = "Buscando o que as pessoas digitam na busca do YouTube..."
         res["buscas"] = buscas_reais(titulo, res)
         job["etapa"] = "A IA está lendo o chat..." if res.get("fonte") == "chat" else "A IA está lendo os comentários..."
@@ -721,6 +803,12 @@ def finalizar(job, job_id, info, res, titulo, link, demo, manual):
                 ia = json.loads(saida[saida.index("{"):saida.rindex("}") + 1])
             except Exception:
                 erro_ia = "A IA respondeu num formato inesperado. A resposta crua está abaixo."
+        if ia and isinstance(ia.get("cortes"), list):
+            limite = {"forte": 8, "médio": 2, "fraco": 1}[res["forca"]["nivel"]]
+            bons = [x for x in ia["cortes"] if str(x.get("confianca", "alta")).lower().startswith(("alta", "méd", "med"))]
+            ia["cortes_descartados"] = len(ia["cortes"]) - len(bons[:limite])
+            ia["cortes"] = bons[:limite]
+        res["pauta"] = montar_pauta(res, ia)
         res["capitulos"] = montar_capitulos(res, ia)
         kw = ((ia or {}).get("seo") or {}).get("palavra_chave")
         if kw and kw.lower() not in [b["termo"] for b in res["buscas"]]:
@@ -747,8 +835,11 @@ CAPTURAS: dict[str, dict] = {}
 
 
 def estado_publico(c):
+    narr = c.get("narracao") or []
     return {k: c.get(k) for k in ("id", "status", "etapa", "titulo", "link", "n", "minutos", "unidades", "orcamento",
-                                  "ultimas", "por_minuto", "criado_em", "inicio_live", "job", "erro")}
+                                  "ultimas", "por_minuto", "criado_em", "inicio_live", "job", "erro")} | {
+        "narracao_ultimas": narr[-6:], "n_narracao": len(narr),
+        "eventos": [x for x in narr if x.get("eventos")][-15:]}
 
 
 def guardar_captura(c):
@@ -881,8 +972,168 @@ def capturar_demo(c):
             c["msgs"].append({"t": minuto * 60 + rnd.randint(0, 59), "texto": texto})
             c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
             c["n"] += 1
+    falas = {5: "Bola rolando no Allianz, Palmeiras começa com a posse", 22: "Sosa arma pela esquerda, vai finalizar",
+             23: "GOOOOL! Sosa bate de fora da área e abre o placar para o Palmeiras", 37: "Jogo truncado no meio de campo",
+             50: "Derrubou dentro da área! O juiz marca pênalti", 51: "O VAR vai revisar o lance do pênalti",
+             64: "Que defesa do goleiro do Toluca, salvou em cima da linha", 78: "Olha o grito do narrador, caiu da cadeira aqui",
+             99: "Fim de jogo, o árbitro apita o fim"}
+    c["narracao"] = [{"t": m * 60 + 20, "rotulo": fmt_tempo(m * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)} for m, t in falas.items()]
     c["minutos"] = 100
     analisar_captura(c)
+
+
+EVENTOS = [("GOL", r"\bgo+l+\b|golaço|golaç|balançou a rede|abre o placar|empata"),
+           ("PÊNALTI", r"p[eê]nalti|penalidade"),
+           ("CARTÃO VERMELHO", r"vermelho|expuls"),
+           ("CARTÃO AMARELO", r"amarelo"),
+           ("VAR", r"\bvar\b|revis[aã]o|checagem"),
+           ("NA TRAVE", r"trave|travess[aã]o"),
+           ("DEFESA", r"defend|defesa|que defesa|salvou|espalm"),
+           ("IMPEDIMENTO", r"impedi"),
+           ("FIM DE JOGO", r"fim de jogo|apita o fim|acabou o jogo|final de partida")]
+ALUCINACOES = re.compile(r"amara\.org|legendas? (pela|por)|inscreva-se|obrigad[oa] por assistir|♪", re.I)
+
+
+def eventos_na_fala(texto):
+    t = texto.lower()
+    return [nome for nome, rx in EVENTOS if re.search(rx, t)]
+
+
+def narracao_perto(narr, inicio, antes=90, depois=150):
+    return [x for x in narr if inicio - antes <= x["t"] <= inicio + depois]
+
+
+PESO_EVENTO = {"GOL": 50, "PÊNALTI": 40, "CARTÃO VERMELHO": 40, "NA TRAVE": 25, "DEFESA": 22, "VAR": 15,
+               "FIM DE JOGO": 8, "CARTÃO AMARELO": 6, "IMPEDIMENTO": 5}
+# segundos antes / depois do momento detectado (o áudio e o chat chegam alguns segundos atrasados em relação ao lance)
+JANELA = {"GOL": (30, 45), "PÊNALTI": (25, 70), "VAR": (20, 80), "CARTÃO VERMELHO": (30, 45), "NA TRAVE": (25, 25),
+          "DEFESA": (25, 25), "FIM DE JOGO": (20, 40)}
+EMPOLGADO = re.compile(r"!|go{3,}l|que (gol|lance|defesa|golaço)|inacredit|olha (isso|o que)", re.I)
+
+
+def candidatos_corte(res):
+    """Junta lances da narração e picos do chat/comentários em candidatos com minutagem e nota. Feito por código."""
+    brutos = []
+    for x in res.get("narracao") or []:
+        if x.get("eventos") or EMPOLGADO.search(x["texto"]):
+            brutos.append({"t": x["t"], "eventos": set(x.get("eventos", [])), "narr": [x["texto"]], "acima": 0, "msgs": 0,
+                           "empolgado": bool(EMPOLGADO.search(x["texto"]))})
+    for e in res.get("eventos_chat") or []:
+        brutos.append({"t": e["t"], "eventos": {e["evento"]}, "narr": [], "acima": 0, "msgs": e["n"], "empolgado": False,
+                       "chat_ev": [f"{e['n']} mensagens de {e['evento']} ({e['pct']}% do minuto)"]})
+    chat = res.get("fonte") == "chat"
+    for m in res.get("momentos", []):
+        brutos.append({"t": m["inicio"] + (30 if chat else 0), "eventos": set(m.get("eventos", [])), "narr": [],
+                       "acima": m.get("acima", 0), "msgs": m["citacoes"], "empolgado": False, "momento": m["id"],
+                       "likes": m.get("likes", 0)})
+    brutos.sort(key=lambda b: b["t"])
+    grupos = []
+    for b in brutos:
+        if grupos and b["t"] - grupos[-1]["t_fim"] <= 75:
+            g = grupos[-1]
+            g["eventos"] |= b["eventos"]; g["narr"] += b["narr"]; g["acima"] = max(g["acima"], b["acima"])
+            g["chat_ev"] = g.get("chat_ev", []) + b.get("chat_ev", [])
+            g["msgs"] = max(g["msgs"], b["msgs"]); g["empolgado"] |= b["empolgado"]; g["t_fim"] = b["t"]
+            g["likes"] = max(g.get("likes", 0), b.get("likes", 0))
+            if b.get("momento"):
+                g["momento"] = b["momento"]
+            if b["eventos"] and (not g["t_evento"] or b["t"] < g["t_evento"]):
+                g["t_evento"] = b["t"]  # o horário mais cedo (narração ou primeiras mensagens do chat)
+        else:
+            grupos.append(dict(b, t_fim=b["t"], t_evento=b["t"] if b["eventos"] else None))
+    acima_linha, off = res.get("acima_linha") or [], res.get("offset", 0)
+    out = []
+    for g in grupos:
+        t = g["t_evento"] or g["t"]
+        if chat and acima_linha:  # olha o chat no minuto do lance e no seguinte (a reação vem depois)
+            i = int((t - off) // 60)
+            g["acima"] = max([g["acima"]] + [acima_linha[j] for j in (i, i + 1, i + 2) if 0 <= j < len(acima_linha)])
+        nota = sum(PESO_EVENTO.get(e, 0) for e in g["eventos"]) + 12 * min(g["acima"], 6) + (8 if g["empolgado"] else 0)
+        if g["narr"] and g.get("chat_ev"):
+            nota += 15  # narração e chat confirmam o mesmo lance
+        if not chat:
+            nota += min(40, g["msgs"] * 2) + min(20, g.get("likes", 0) // 50)
+        if nota < 25:
+            continue
+        principal = max(g["eventos"], key=lambda e: PESO_EVENTO.get(e, 0)) if g["eventos"] else None
+        antes, depois = JANELA.get(principal, (20, 35)) if chat or g["narr"] else (10, 40)
+        ini, fim = max(0, t - antes), max(t + depois, g["t_fim"] + 15)
+        out.append({"nota": nota, "inicio": int(ini), "fim": int(min(fim, ini + 90)), "eventos": sorted(g["eventos"]),
+                    "lance": principal or ("reação do chat" if chat else "momento citado"), "acima": round(g["acima"], 1),
+                    "msgs": g["msgs"], "narracao": g["narr"][:3], "momento": g.get("momento"),
+                    "confirmado_por": ([("narração")] if g["narr"] and g["eventos"] else []) + (["chat"] if g.get("chat_ev") else []),
+                    "chat_ev": g.get("chat_ev", [])[:2]})
+    out = sorted(out, key=lambda c: -c["nota"])[:12]
+    out.sort(key=lambda c: c["inicio"])
+    for k, c in enumerate(out, 1):
+        c["id"] = f"C{k}"
+        c["rotulo"] = f"{fmt_tempo(c['inicio'])}–{fmt_tempo(c['fim'])}"
+    return out
+
+
+def tempo_em_seg(txt):
+    p = [int(x) for x in re.findall(r"\d+", str(txt))][-3:]
+    return sum(v * 60 ** i for i, v in enumerate(reversed(p))) if p else None
+
+
+def montar_pauta(res, ia):
+    """Pauta final: a escolha da IA, conferida pelo código; sem IA, os melhores candidatos do código."""
+    cand = {c["id"]: c for c in res.get("candidatos", [])}
+    vid = res.get("video", {}).get("id")
+    link = lambda t: f"https://youtu.be/{vid}?t={t}" if vid and vid != "demo" else None
+    pauta = []
+    for p in ((ia or {}).get("pauta") or [])[:10]:
+        c = cand.get(str(p.get("candidato", "")).strip())
+        if not c:
+            continue
+        ini, fim = tempo_em_seg(p.get("inicio")), tempo_em_seg(p.get("fim"))
+        ini = ini if ini is not None and abs(ini - c["inicio"]) <= 60 else c["inicio"]
+        fim = fim if fim is not None and ini + 8 <= fim <= ini + 120 else max(c["fim"], ini + 15)
+        pauta.append({**c, "inicio": ini, "fim": fim, "rotulo": f"{fmt_tempo(ini)}–{fmt_tempo(fim)}", "titulo": p.get("titulo", ""),
+                      "rede": p.get("rede", ""), "gancho": p.get("gancho", ""), "por_que": p.get("por_que", ""), "fonte": "ia"})
+    if not pauta:
+        pauta = [dict(c, fonte="codigo") for c in sorted(res.get("candidatos", []), key=lambda c: -c["nota"])[:10]]
+        pauta.sort(key=lambda c: c["inicio"])
+    for p in pauta:
+        p["duracao"] = p["fim"] - p["inicio"]
+        p["link"] = link(p["inicio"])
+    return pauta
+
+
+EVENTOS_CHAT = [("GOL", r"\bgo{2,}l+|golaç|\bgol\b"), ("PÊNALTI", r"p[eê]nalti"), ("CARTÃO VERMELHO", r"vermelho|expuls"),
+                ("VAR", r"\bvar\b"), ("NA TRAVE", r"trave"), ("DEFESA", r"que defesa|defendeu|pared[aã]o|milagre")]
+
+
+def eventos_do_chat(msgs, ini):
+    """Quando muita gente escreve a mesma coisa no mesmo minuto (ex.: 'GOOOL'), marca o lance e o horário.
+    O horário é o das primeiras reações daquele minuto."""
+    por_min = collections.defaultdict(lambda: collections.defaultdict(list))
+    tot = collections.Counter()
+    for m in msgs:
+        mi = m["t"] // 60
+        tot[mi] += 1
+        for nome, rx in EVENTOS_CHAT:
+            if re.search(rx, m["texto"], re.I):
+                por_min[nome][mi].append(m["t"])
+    out = []
+    for nome, _ in EVENTOS_CHAT:
+        contagens = por_min[nome]
+        if not contagens:
+            continue
+        minutos = range(min(tot), max(tot) + 1)
+        normal = statistics.median([len(contagens.get(mi, [])) for mi in minutos]) or 0
+        ultimo = -99
+        for mi in sorted(contagens):
+            q, total = len(contagens[mi]), max(tot[mi], 1)
+            if q >= 8 and q >= 4 * max(normal, 1) and q / total >= 0.12 and mi - ultimo > 3:
+                ts_ = sorted(contagens[mi])
+                out.append({"t": ts_[len(ts_) // 10], "evento": nome, "n": q, "pct": round(100 * q / total),
+                            "rotulo": fmt_tempo(ts_[len(ts_) // 10]), "exemplo": next((m["texto"] for m in msgs
+                                                                                     if m["t"] in ts_[:3] and re.search(dict(EVENTOS_CHAT)[nome], m["texto"], re.I)), "")})
+                ultimo = mi
+            elif q >= 8 and mi - ultimo <= 3:
+                ultimo = mi  # o mesmo lance continua repercutindo nos minutos seguintes
+    return sorted(out, key=lambda e: e["t"])
 
 
 def analisar_chat(info, msgs, por_minuto):
@@ -929,7 +1180,14 @@ def analisar_chat(info, msgs, por_minuto):
     coms = [{"texto": m["texto"], "likes": 0, "respostas": 0} for m in msgs]
     rep = collections.Counter(normaliza(m["texto"]) for m in msgs)
     supers = [m["texto"] for m in msgs if m.get("super")][:10]
+    ev_chat = eventos_do_chat(msgs, ini)
+    for m in momentos:
+        perto = [e for e in ev_chat if m["inicio"] - 90 <= e["t"] <= m["inicio"] + 150]
+        m["eventos"] = sorted({e["evento"] for e in perto})
+        m["eventos_chat"] = [f"{e['evento']} ({e['n']} mensagens às {e['rotulo']})" for e in perto]
     return {"video": info, "total": len(msgs), "passo": 60, "offset": ini * 60, "linha": linha, "momentos": momentos, "fonte": "chat",
+            "eventos_chat": ev_chat,
+            "acima_linha": [round(x, 2) for x in score],
             "metricas": {"msgs_por_minuto": round(sum(linha) / max(n, 1), 1), "pico_por_minuto": max(linha or [0]),
                          "minutos": n, "superchats": len([m for m in msgs if m.get("super")])},
             "conversas": [], "com_minutagem": 0, "pct_minutagem": 0, "superchats": supers,
@@ -962,6 +1220,13 @@ def analisar_captura(c):
         except Exception:
             pass
     res = analisar_chat(info, c["msgs"], c["por_minuto"])
+    narr = c.get("narracao") or []
+    if narr:
+        res["narracao"] = narr[-400:]
+        for m in res["momentos"]:
+            perto = narracao_perto(narr, m["inicio"])
+            m["narracao"] = [x["texto"] for x in perto][:8]
+            m["eventos"] = sorted(set(m.get("eventos", [])) | {e for x in perto for e in x.get("eventos", [])})
     job_id = "live_" + c["id"][4:]
     JOBS[job_id] = job = {"status": "rodando", "etapa": "Analisando o chat..."}
     c["job"] = job_id
@@ -1086,6 +1351,28 @@ def api_live_parar(cid: str):
     CAPTURAS[cid]["parar"] = True
     CAPTURAS[cid]["etapa"] = "Parando e analisando o que foi capturado..."
     return estado_publico(CAPTURAS[cid])
+
+
+class Fala(BaseModel):
+    inicio_ms: float
+    dur: float = 30
+    texto: str
+
+
+@app.post("/api/live/{cid}/narracao")
+def api_live_narracao(cid: str, f: Fala):
+    """Recebe o TEXTO transcrito no navegador do usuário (o áudio nunca vem para o servidor)."""
+    c = CAPTURAS.get(cid)
+    if not c or c["status"] != "capturando":
+        raise HTTPException(404, "Não há captura ativa com esse código.")
+    texto = re.sub(r"\s+", " ", f.texto).strip()[:1500]
+    if len(texto) < 4 or ALUCINACOES.search(texto):
+        return {"ok": False}
+    ini = c.get("inicio_live") or time.time()
+    t = max(0, round(f.inicio_ms / 1000 - ini))
+    item = {"t": t, "rotulo": fmt_tempo(t), "texto": texto, "eventos": eventos_na_fala(texto)}
+    c.setdefault("narracao", []).append(item)
+    return {"ok": True, "item": item}
 
 
 @app.get("/api/ping")

@@ -85,6 +85,12 @@ h3.sub{font-size:18px;margin-top:18px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--hot);animation:pulse 1.2s infinite}@keyframes pulse{50%{opacity:.25}}
 .spark{display:flex;align-items:end;gap:1px;height:46px;border-bottom:1px solid var(--line)}.spark i{flex:1;background:var(--deep);min-width:2px}
 .capstats{display:flex;flex-wrap:wrap;gap:16px;font:13px var(--mono);color:var(--muted)}.capstats b{color:var(--ink);font-size:16px}
+.narr{border-left:3px solid var(--accent);padding-left:8px;font-size:13px;margin:4px 0}.narr b{font:600 11px var(--mono);color:var(--muted)}
+.ev{display:inline-block;font:700 11px var(--mono);background:var(--hot);color:#fff;padding:1px 6px;margin-right:4px}
+.pt{display:grid;grid-template-columns:52px 150px 1fr auto;gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+@media (max-width:640px){.pt{grid-template-columns:44px 1fr}}
+.pt .id{font:700 20px var(--display);color:var(--hot)}.pt .tm{font:700 15px var(--mono)}.pt .tm small{display:block;font-weight:500;color:var(--muted)}
+.pt .tt{font-weight:600}.pt .sm{font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -113,8 +119,10 @@ h3.sub{font-size:18px;margin-top:18px}
   <p class="hint" id="cfg"></p>
   <details><summary>Como funciona a captura do chat ao vivo</summary>
     <p class="hint">O YouTube só entrega o chat <b>enquanto a live está no ar</b>. Cole o link da live (pode ser antes de começar: o site espera) e clique em "Capturar chat da live". O site lê o chat a cada 10 segundos pela API oficial e grava no banco. Quando a live acaba, ele analisa sozinho. Live que já terminou: use "Analisar comentários". <button class="linkbtn" id="demolive" type="button">Testar com uma live fictícia</button></p>
+    <p class="hint"><b>Ouvir a narração:</b> com a captura rodando, abra a live numa outra aba do Chrome (com som) e clique em "🎧 Ouvir a narração". Escolha a aba da live e marque <b>"Compartilhar áudio da guia"</b>. O seu computador transcreve a narração (a 1ª vez baixa um modelo de voz de ~80 MB). O áudio não sai do seu computador: só o texto vai para o site.</p>
     <p class="hint">Para o site não "dormir" no meio da live, deixe esta página aberta ou cadastre o endereço <code id="pingurl"></code> no cron-job.org (grátis) para ser chamado a cada 10 minutos.</p>
   </details>
+  <div id="ouvir" class="hint"></div>
   <div id="capturas"></div>
 </section>
 
@@ -146,6 +154,12 @@ h3.sub{font-size:18px;margin-top:18px}
   <h3 class="sub">O que o público pede e sente</h3><p class="hint" style="margin-top:2px">Comentários separados por regras de texto (perguntas, pedidos, humor...). Um comentário pode entrar em mais de um grupo.</p>
   <div class="peaks" id="sinais"></div>
   <div id="ritmo"></div>
+</section>
+<section class="card" style="margin-top:20px" id="pautaCard" hidden>
+  <h2>✂ Pauta de cortes para o editor <span class="badge code">minutagem</span></h2>
+  <p class="hint" id="pautaInfo"></p>
+  <div id="pauta"></div>
+  <div class="row"><button class="btn alt" id="copiaPauta" type="button">Copiar pauta</button><span class="hint" id="copiaOk"></span></div>
 </section>
 <section class="card" style="margin-top:20px">
   <h2><span class="num">4</span>Leitura da IA e cortes por rede <span class="badge ai">IA</span></h2>
@@ -205,6 +219,7 @@ async function tickLive(id){
   let c;try{const r=await fetch("/api/live/"+id);if(!r.ok){delete capPoll[id];return}c=await r.json()}catch(e){return setTimeout(()=>tickLive(id),8000)}
   renderCap(c);
   if(c.status==="pronto"&&c.job){delete capPoll[id];const s=await (await fetch("/api/status/"+c.job)).json();if(s.resultado){show(s.resultado);loadHist()}return}
+  if(c.status!=="capturando"&&window.ouvindo===c.id&&window.pararOuvir)window.pararOuvir();
   if(c.status==="erro"){delete capPoll[id];return}
   setTimeout(()=>tickLive(id),5000);
 }
@@ -218,11 +233,15 @@ function renderCap(c){
   <div class="capstats"><span><b>${n(c.n||0)}</b> mensagens</span><span><b>${n(c.minutos||0)}</b> minutos</span><span><b>${n(c.unidades||0)}</b> de ${n(c.orcamento||0)} unidades de cota</span></div>
   ${vals.length?`<div class="spark" title="mensagens por minuto">${vals.map(v=>`<i style="height:${Math.max(2,v/mx*100)}%"></i>`).join("")}</div><span class="hint" style="margin:0">mensagens por minuto${N>120?" (últimos 120 minutos)":""}</span>`:""}
   ${(c.ultimas||[]).length&&c.status==="capturando"?`<div>${c.ultimas.map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</div>`:""}
-  ${c.status==="capturando"?`<div><button class="btn alt" data-stop="${esc(c.id)}">Parar e analisar agora</button></div>`:""}
+  ${(c.narracao_ultimas||[]).length?`<div><b style="font-size:14px">O que está rolando (narração transcrita · ${n(c.n_narracao)} trechos)</b>${c.narracao_ultimas.slice().reverse().map(x=>`<p class="narr"><b>${esc(x.rotulo)}</b> ${(x.eventos||[]).map(e=>`<span class="ev">${esc(e)}</span>`).join("")}${esc(x.texto)}</p>`).join("")}</div>`:""}
+  ${(c.eventos||[]).length?`<div class="chips">${c.eventos.map(x=>`<span class="chip"><b>${esc(x.rotulo)}</b> ${x.eventos.map(esc).join(", ")}</span>`).join("")}</div>`:""}
+  ${c.status==="capturando"?`<div class="row" style="margin-top:4px"><button class="btn alt" data-stop="${esc(c.id)}">Parar e analisar agora</button>${window.ouvindo===c.id?`<button class="btn alt" data-mute="1">Parar de ouvir</button>`:`<button class="btn" data-ouvir="${esc(c.id)}">🎧 Ouvir a narração</button>`}</div>`:""}
   ${c.status==="pronto"&&c.job?`<div><button class="linkbtn" data-job="${esc(c.job)}">Ver análise</button></div>`:""}`;
 }
 $("capturas").onclick=async e=>{
-  const st=e.target.dataset.stop,jb=e.target.dataset.job;
+  const st=e.target.dataset.stop,jb=e.target.dataset.job,ou=e.target.dataset.ouvir;
+  if(ou){if(!window.ouvirLive)return $("ouvir").textContent="O módulo de áudio ainda está carregando. Tente de novo em alguns segundos.";window.ouvirLive(ou)}
+  if(e.target.dataset.mute&&window.pararOuvir)window.pararOuvir();
   if(st){e.target.disabled=true;await fetch("/api/live/"+st+"/parar",{method:"POST"})}
   if(jb){const s=await (await fetch("/api/status/"+jb)).json();if(s.resultado)show(s.resultado)}
 };
@@ -245,6 +264,7 @@ function show(c){
   const mt=c.metricas||{};
   if(chat){$("kEng").textContent=n(mt.pico_por_minuto);$("kLk").textContent=n(mt.minutos);$("kCm").textContent=n(mt.superchats)}
   else{$("kEng").textContent=br(mt.taxa_engajamento)+"%";$("kLk").textContent=br(mt.likes_por_mil);$("kCm").textContent=br(mt.comentarios_por_mil)}
+  renderPauta(c);
   renderCanal(c.canal);
   $("bigr").innerHTML=(c.bigramas||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhuma expressão repetida.</span>';
   $("nomes").innerHTML=(c.nomes||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhum nome detectado.</span>';
@@ -261,6 +281,9 @@ function show(c){
   $("peaks").innerHTML=c.momentos.length?c.momentos.map(m=>`<article class="peak"><h3>${esc(m.id)} · ${esc(m.rotulo)}</h3>
     <div class="meta">${chat?`${n(m.citacoes)} mensagens em 3 min · ${br(m.acima)}x o normal`:`citado em ${m.citacoes} comentários · ${n(m.likes)} likes`}${m.prioridade!=null?` · <b style="color:var(--hot)">prioridade ${m.prioridade}/100</b>`:""}</div>
     <div class="chips">${m.palavras.map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")}</div>
+    ${(m.eventos||[]).length?`<div>${m.eventos.map(e=>`<span class="ev">${esc(e)}</span>`).join("")}</div>`:""}
+    ${(m.eventos_chat||[]).length?`<p class="hint" style="margin:0">No chat: ${m.eventos_chat.map(esc).join("; ")}</p>`:""}
+    ${(m.narracao||[]).length?`<p class="narr"><b>NARRAÇÃO</b> ${esc(m.narracao.slice(0,3).join(" / "))}</p>`:""}
     ${chat&&(m.distintas||[]).length?`<div class="chips">${m.distintas.map(([w,k])=>`<span class="chip" style="border-color:var(--hot)">${esc(w)} · ${k}</span>`).join("")}</div>`:""}
     ${m.amostra.slice(0,3).map(t=>`<p class="quote">${esc(t.texto)} <b>· ${n(t.likes)}${chat?"×":" ❤"}</b></p>`).join("")}</article>`).join(""):`<p class="hint">${chat?"O chat não teve picos claros acima do normal.":"Nenhum comentário citou um minuto específico do vídeo. A IA vai trabalhar com os temas."}</p>`;
   $("topc").innerHTML=c.top_comentarios.slice(0,8).map(t=>`<p class="quote" style="margin:8px 0">${esc(t.texto)} <b>· ${n(t.likes)}${chat?"× no chat":" ❤"}</b></p>`).join("");
@@ -269,11 +292,15 @@ function show(c){
   if(!a){$("ai").innerHTML=`<div class="alert">${esc(c.erro_ia||"Sem leitura da IA.")}</div>`;}
   else{
     const by={};(a.cortes||[]).forEach(x=>(by[x.rede]=by[x.rede]||[]).push(x));
-    $("ai").innerHTML=`<p class="summary">${esc(a.resumo)}</p>
+    const fz=c.forca||{},vd=a.veredito||{},cor=fz.nivel==="forte"?"var(--deep)":fz.nivel==="médio"?"var(--accent)":"var(--hot)";
+    $("ai").innerHTML=`${fz.nivel?`<div class="alert" style="border-left-color:${cor};font-size:15px"><b>Força do material: <span style="color:${cor};text-transform:uppercase">${esc(fz.nivel)}</span></b> <span class="hint">(medida pelo código: ${esc(fz.motivo)})</span>${vd.motivo?`<br><b>${vd.vale_corte?"Vale corte":"Não vale corte"}:</b> ${esc(vd.motivo)}`:""}${vd.o_que_faltou&&!vd.vale_corte?`<br><b>O que faltou:</b> ${esc(vd.o_que_faltou)}`:""}</div>`:""}
+    <p class="summary">${esc(a.resumo)}</p>
     ${a.diagnostico?`<div class="alert" style="border-left-color:var(--deep)"><b>Diagnóstico contra o canal:</b> ${esc(a.diagnostico)}</div>`:""}
-    <div class="peaks">${(a.momentos||[]).map(p=>`<article class="peak" style="border-left-color:var(--accent)"><h3>${esc(p.momento)}</h3><div>${esc(p.o_que_aconteceu)}</div><p class="quote">${esc(p.reacao)}</p></article>`).join("")}</div>
+    <div class="peaks">${(a.momentos||[]).map(p=>`<article class="peak" style="border-left-color:${p.vale_corte===false?"var(--line)":"var(--accent)"}"><h3>${esc(p.momento)} ${p.vale_corte===false?'<span class="badge" style="color:var(--muted)">não vale corte</span>':p.vale_corte?'<span class="badge ai">vale corte</span>':""}</h3><div>${esc(p.o_que_aconteceu)}</div><p class="quote">${esc(p.reacao)}</p></article>`).join("")}</div>
     ${(a.temas||[]).length?`<h3 style="font-size:20px;margin-top:16px">Temas do público</h3><div class="peaks">${a.temas.map(t=>`<article class="peak" style="border-left-color:var(--deep)"><h3 style="font-size:19px">${esc(t.tema)}</h3><p class="quote">${esc(t.exemplo)}</p><div class="meta" style="font-family:var(--body)">${esc(t.por_que)}</div></article>`).join("")}</div>`:""}
-    <div class="netgrid">${Object.entries(by).map(([net,cs])=>`<div class="net"><h3>${esc(net)}<span class="badge ai">${cs.length} corte${cs.length>1?"s":""}</span></h3>${cs.map(x=>`<div class="cut"><span class="badge code" style="justify-self:start">${esc(x.momento||x.pico)}</span><span class="tt">${esc(x.titulo)}</span><span class="sm"><b>Gancho (3 s):</b> ${esc(x.gancho)}</span>${x.texto_na_tela?`<span class="sm"><b>Texto na tela:</b> ${esc(x.texto_na_tela)}</span>`:""}${x.duracao||x.sinal?`<span class="sm"><b>Duração:</b> ${esc(x.duracao||"–")} · <b>Sinal do algoritmo:</b> ${esc(x.sinal||"–")}</span>`:""}${x.notas?`<span class="score">${Object.entries(x.notas).map(([k,v])=>`<span>${esc(k)} ${esc(v)}/5</span>`).join("")}</span>`:""}<span class="sm"><b>Por quê:</b> ${esc(x.por_que)}</span></div>`).join("")}</div>`).join("")}</div>
+    ${!(a.cortes||[]).length?`<div class="alert" style="border-left-color:var(--muted)"><b>Nenhum corte sugerido.</b> Os dados desta análise não mostram um momento forte o bastante para virar corte. Melhor não gastar o tempo do time.</div>`:""}
+    ${a.cortes_descartados?`<p class="hint">${a.cortes_descartados} sugestão(ões) de baixa confiança foram descartadas pelo código.</p>`:""}
+    <div class="netgrid">${Object.entries(by).map(([net,cs])=>`<div class="net"><h3>${esc(net)}<span class="badge ai">${cs.length} corte${cs.length>1?"s":""}</span></h3>${cs.map(x=>`<div class="cut"><span class="badge code" style="justify-self:start">${esc(x.momento||x.pico)}</span><span class="tt">${esc(x.titulo)}</span><span class="sm"><b>Gancho (3 s):</b> ${esc(x.gancho)}</span>${x.texto_na_tela?`<span class="sm"><b>Texto na tela:</b> ${esc(x.texto_na_tela)}</span>`:""}${x.duracao||x.sinal?`<span class="sm"><b>Duração:</b> ${esc(x.duracao||"–")} · <b>Sinal do algoritmo:</b> ${esc(x.sinal||"–")}</span>`:""}${x.notas?`<span class="score">${Object.entries(x.notas).map(([k,v])=>`<span>${esc(k)} ${esc(v)}/5</span>`).join("")}</span>`:""}${x.evidencia?`<span class="sm"><b>Prova nos dados:</b> ${esc(x.evidencia)}</span>`:""}${x.confianca?`<span class="sm"><b>Confiança:</b> ${esc(x.confianca)}</span>`:""}<span class="sm"><b>Por quê:</b> ${esc(x.por_que)}</span></div>`).join("")}</div>`).join("")}</div>
     ${a.sentimento?`<h3 style="font-size:20px;margin-top:16px">Sentimento estimado pela IA</h3><div class="sent"><i style="width:${+a.sentimento.positivo||0}%;background:var(--deep)"></i><i style="width:${+a.sentimento.neutro||0}%;background:var(--line)"></i><i style="width:${+a.sentimento.negativo||0}%;background:var(--hot)"></i></div><div class="meta">${esc(a.sentimento.positivo)}% positivo · ${esc(a.sentimento.neutro)}% neutro · ${esc(a.sentimento.negativo)}% negativo${(a.sentimento.emocoes||[]).length?" · "+a.sentimento.emocoes.map(esc).join(", "):""} (estimativa, não contagem)</div>`:""}
     ${a.seo||(c.capitulos||[]).length||(c.buscas||[]).length?`<div class="seo"><h3 style="font-size:22px">Pacote de SEO</h3>${a.seo?`<p><b>Palavra-chave principal:</b> ${esc(a.seo.palavra_chave)}${(a.seo.secundarias||[]).length?" · <b>secundárias:</b> "+a.seo.secundarias.map(esc).join(", "):""}</p>
       <p><b>Título YouTube:</b> ${esc(a.seo.titulo_youtube)} <span class="hint">(${(a.seo.titulo_youtube||"").length} caracteres)</span></p>`:""}
@@ -289,6 +316,24 @@ function show(c){
   $("res").scrollIntoView({behavior:"smooth"});
 }
 
+function renderPauta(c){
+  const p=c.pauta||[];$("pautaCard").hidden=!p.length&&!(c.candidatos||[]).length;
+  if($("pautaCard").hidden)return;
+  const ia=p.some(x=>x.fonte==="ia");
+  $("pautaInfo").textContent=p.length?`${p.length} corte(s) ${ia?"escolhidos pela IA entre":"tirados direto dos"} ${(c.candidatos||[]).length} candidatos que o código achou juntando ${c.fonte==="chat"?"a narração e os picos/gritos do chat":"os minutos citados nos comentários"}. Início e fim já com uma margem antes e depois do lance.${p.length<5?" Só esses passaram no filtro: o resto não tinha lance forte.":""}`:"Nenhum lance forte o bastante para virar corte.";
+  $("pauta").innerHTML=p.map(x=>`<div class="pt"><span class="id">${esc(x.id)}</span>
+    <span class="tm">${esc(x.rotulo)}<small>${x.duracao} s · ${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">abrir nesse ponto</a>`:"exemplo"}</small></span>
+    <span><span class="tt">${esc(x.titulo||x.lance)}</span>${(x.eventos||[]).map(e=>` <span class="ev">${esc(e)}</span>`).join("")}
+      ${(x.confirmado_por||[]).length?`<br><span class="sm">Confirmado por: ${x.confirmado_por.map(esc).join(" + ")}${x.acima?` · chat ${br(x.acima)}x o normal`:""}</span>`:""}
+      ${(x.chat_ev||[]).length?`<br><span class="sm">Chat: ${x.chat_ev.map(esc).join("; ")}</span>`:""}
+      ${(x.narracao||[]).length?`<br><span class="narr"><b>NARRAÇÃO</b> ${esc(x.narracao.join(" / "))}</span>`:""}
+      ${x.gancho?`<br><span class="sm"><b>Gancho:</b> ${esc(x.gancho)}</span>`:""}${x.por_que?`<br><span class="sm"><b>Por quê:</b> ${esc(x.por_que)}</span>`:""}</span>
+    <span class="badge ai">${esc(x.rede||"curto")}</span></div>`).join("");
+  $("copiaPauta").onclick=async()=>{
+    const txt=`PAUTA DE CORTES · ${c.titulo}\n`+p.map(x=>`${x.id} · ${x.rotulo} (${x.duracao} s) · ${(x.eventos||[]).join("/")||x.lance} · ${x.titulo||""}${x.rede?" · "+x.rede:""}${x.link?" · "+x.link:""}`).join("\n");
+    try{await navigator.clipboard.writeText(txt);$("copiaOk").textContent="Copiado."}catch(e){$("copiaOk").textContent="Não consegui copiar. Selecione o texto da tabela."}
+  };
+}
 function renderCanal(k){
   const box=$("canal");
   if(!k){box.innerHTML="";return}
@@ -324,6 +369,96 @@ $("hist").onclick=async e=>{
   if(d){if(e.target.dataset.armed!=="1"){e.target.dataset.armed="1";e.target.textContent="Confirmar?";return}await fetch("/api/historico/"+d,{method:"DELETE"});loadHist()}
 };
 loadHist();
+</script>
+<script type="module">
+// Escuta a aba da live NO COMPUTADOR DO USUÁRIO e transcreve com Whisper no próprio navegador.
+// O áudio nunca é enviado: só o texto vai para /api/live/{id}/narracao.
+const SEG = 20;                       // segundos por trecho transcrito
+const out = document.getElementById("ouvir");
+let asr = null, ctx = null, proc = null, stream = null, buf = [], bufStart = 0, fila = [], ocupado = false, alvo = null;
+const msg = t => { out.textContent = t; };
+
+async function carregarModelo() {
+  if (asr) return asr;
+  const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+  let gpu = false;
+  try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) {}
+  const prog = p => { if (p.status === "progress" && p.total) msg(`Baixando o modelo de voz (só na 1ª vez): ${p.file} ${Math.round(p.progress)}%`); };
+  try {
+    asr = await pipeline("automatic-speech-recognition", "onnx-community/whisper-base",
+      gpu ? { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" }, progress_callback: prog }
+          : { device: "wasm", dtype: "q8", progress_callback: prog });
+  } catch (e) {
+    asr = await pipeline("automatic-speech-recognition", "onnx-community/whisper-base", { device: "wasm", dtype: "q8", progress_callback: prog });
+  }
+  return asr;
+}
+
+async function processar() {
+  if (ocupado || !fila.length || !alvo) return;
+  ocupado = true;
+  const { audio, inicio } = fila.shift();
+  try {
+    let soma = 0, k = 0;
+    for (let i = 0; i < audio.length; i += 16) { soma += audio[i] * audio[i]; k++; }
+    if (Math.sqrt(soma / Math.max(k, 1)) > 0.004) {          // pula trechos em silêncio
+      const t0 = performance.now();
+      const r = await asr(audio, { language: "portuguese", task: "transcribe", chunk_length_s: 30 });
+      const texto = (r.text || "").trim();
+      if (texto) {
+        await fetch(`/api/live/${alvo}/narracao`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ inicio_ms: inicio, dur: SEG, texto }) });
+      }
+      msg(`🎧 Ouvindo a narração. Último trecho transcrito em ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+    }
+  } catch (e) { console.error(e); msg("Erro ao transcrever um trecho: " + e.message); }
+  ocupado = false;
+  processar();
+}
+
+window.pararOuvir = () => {
+  try { proc && proc.disconnect(); } catch (e) {}
+  try { ctx && ctx.close(); } catch (e) {}
+  stream && stream.getTracks().forEach(t => t.stop());
+  proc = ctx = stream = null; buf = []; fila = []; alvo = null; window.ouvindo = null;
+  msg("Parei de ouvir a narração.");
+};
+
+window.ouvirLive = async (cid) => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return msg("Use o Chrome ou o Edge no computador para ouvir a narração.");
+  try {
+    msg("Escolha a ABA da live e marque “Compartilhar áudio da guia”...");
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false },
+      systemAudio: "exclude", selfBrowserSurface: "exclude", preferCurrentTab: false, surfaceSwitching: "include" });
+    const at = stream.getAudioTracks()[0];
+    if (!at) { stream.getTracks().forEach(t => t.stop()); stream = null;
+      return msg("Sem áudio: compartilhe uma ABA do Chrome (não a tela) e marque “Compartilhar áudio da guia”."); }
+    msg("Preparando o modelo de voz...");
+    await carregarModelo();
+    ctx = new AudioContext({ sampleRate: 16000 });
+    const src = ctx.createMediaStreamSource(new MediaStream([at]));
+    proc = ctx.createScriptProcessor(4096, 1, 1);
+    const mudo = ctx.createGain(); mudo.gain.value = 0;
+    src.connect(proc); proc.connect(mudo); mudo.connect(ctx.destination);
+    alvo = cid; window.ouvindo = cid; bufStart = Date.now();
+    proc.onaudioprocess = ev => {
+      buf.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      if ((Date.now() - bufStart) / 1000 >= SEG) {
+        const total = buf.reduce((a, b) => a + b.length, 0), audio = new Float32Array(total);
+        let o = 0; for (const b of buf) { audio.set(b, o); o += b.length; }
+        fila.push({ audio, inicio: bufStart });
+        if (fila.length > 2) fila.shift();   // se o computador ficar para trás, descarta o mais antigo para seguir ao vivo
+        buf = []; bufStart = Date.now();
+        processar();
+      }
+    };
+    at.onended = () => window.pararOuvir();
+    msg(`🎧 Ouvindo a narração. O primeiro texto aparece em uns ${SEG + 10} segundos. Deixe esta página aberta.`);
+  } catch (e) {
+    window.pararOuvir();
+    msg(e.name === "NotAllowedError" ? "Compartilhamento cancelado." : "Não consegui ouvir: " + e.message);
+  }
+};
 </script>
 </body>
 </html>
