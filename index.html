@@ -155,6 +155,13 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
 .lj-t{font:700 13px var(--mono);color:var(--hot)}.lj-a{text-align:right;white-space:nowrap}.lj-a a{font-weight:700}
 @media (max-width:640px){.lista-j li{grid-template-columns:1fr auto}.lj-x{grid-column:1/-1;order:3}}
 .vermais{margin-top:6px;font-weight:700;color:var(--hot);text-align:left}
+#categoria{width:100%;padding:12px;font:inherit;border:1px solid var(--line);background:var(--bg)}
+.atopo{display:grid;grid-template-columns:230px 1fr;gap:20px;align-items:center}@media (max-width:700px){.atopo{grid-template-columns:1fr}}
+.ablocos{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ablk{border:1px solid var(--line);padding:10px;display:grid;gap:2px}
+.aitem{padding:6px 0;border-bottom:1px dashed var(--line)}.ahead{display:grid;grid-template-columns:260px 1fr 44px;gap:10px;align-items:center;font-size:14px}
+.ahead .tr{height:10px;background:var(--bg);border:1px solid var(--line)}.ahead .tr i{display:block;height:100%}
+@media (max-width:700px){.ahead{grid-template-columns:1fr 60px 40px}}
+.acomp{border-left:5px solid var(--deep);padding:8px 12px;margin:12px 0;background:var(--bg)}
 </style>
 </head>
 <body>
@@ -194,6 +201,9 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
   <form id="f" class="grid2">
     <div><label for="link" id="lLink">Link do vídeo no YouTube</label><input id="link" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
     <div><label for="titulo">Título (opcional)</label><input id="titulo" type="text" placeholder="Usa o título do YouTube se vazio"></div>
+    <div id="catBox" hidden><label for="categoria">Categoria da live (muda os critérios da avaliação)</label><select id="categoria">
+      <option value="auto">Detectar automaticamente</option><option value="esportes">Esportes</option><option value="entretenimento">Entretenimento</option>
+      <option value="podcast">Podcast</option><option value="games">Games</option><option value="educacao">Educação</option><option value="financas">Finanças</option></select></div>
   </form>
   <details><summary>Manual de cada rede (o time de redes edita)</summary><textarea id="manual"></textarea></details>
   <div class="row">
@@ -311,7 +321,7 @@ $("demo").onclick=()=>start("demo");
 if(/teste/.test(location.search))document.querySelector(".teste").hidden=false;
 function modo(m){
   document.querySelectorAll(".modo").forEach(b=>b.classList.toggle("on",b.dataset.modo===m));
-  $("pCom").hidden=m!=="com";$("pLive").hidden=m!=="live";$("go").hidden=m!=="com";$("golive").hidden=m!=="live";$("pingInfo").hidden=m!=="live";
+  $("pCom").hidden=m!=="com";$("pLive").hidden=m!=="live";$("catBox").hidden=m!=="live";$("go").hidden=m!=="com";$("golive").hidden=m!=="live";$("pingInfo").hidden=m!=="live";
   $("lLink").textContent=m==="live"?"Link da live no YouTube":"Link do vídeo no YouTube";
   $("link").placeholder=m==="live"?"https://www.youtube.com/live/...":"https://www.youtube.com/watch?v=...";
 }
@@ -321,7 +331,7 @@ $("pingurl").textContent=location.origin+"/api/ping";
 const capPoll={};
 async function startLive(link){
   status("Conectando ao chat...","run");
-  try{const r=await fetch("/api/live/iniciar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({link,titulo:$("titulo").value.trim(),manual:$("manual").value})});
+  try{const r=await fetch("/api/live/iniciar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({link,titulo:$("titulo").value.trim(),manual:$("manual").value,categoria:$("categoria").value})});
     const j=await r.json();if(!r.ok)throw new Error(j.detail||"Erro ao iniciar a captura.");status("");trackLive(j.id)}catch(e){status(e.message,"err")}
 }
 $("golive").onclick=()=>{const l=$("link").value.trim();if(!l)return status("Cole o link da live.","err");startLive(l)};
@@ -622,6 +632,35 @@ function renderComunidade(c){
     ${t(n((m.apagadas||0)+(m.banidos||0)),"ações de moderação",`${n(m.apagadas||0)} apagadas · ${n(m.banidos||0)} banimentos`)}
    </div></div>`;
 }
+function htmlAvaliacao(c){
+  const av=c.avaliacao,cor=x=>x==null?"var(--muted)":x>=7?"#1d7a46":x>=5.6?"#b37400":"var(--hot)";
+  const vid=(c.video||{}).id,lk=t=>t!=null&&vid&&vid!=="demo"?` <a href="https://youtu.be/${vid}?t=${Math.max(0,t-20)}" target="_blank" rel="noopener">▶ assistir</a>`:"";
+  const barra=(v)=>`<span class="tr"><i style="width:${v==null?0:v*10}%;background:${cor(v)}"></i></span>`;
+  const linhaItem=(i,qual)=>`<div class="aitem"><div class="ahead"><span>${esc(i.nome)} <span class="hint" style="margin:0">peso ${i.peso}%</span></span>${barra(i.nota)}<b style="color:${cor(i.nota)}">${i.nota==null?"–":br(i.nota)}</b></div>
+    <div class="hint" style="margin:2px 0 0">${i.nota==null?"sem dados suficientes: fica fora da conta":esc(i.conta||"")}${qual&&i.evidencia?` <i>Evidência: ${esc(i.evidencia)}</i>`:""}${qual&&i.nota_ia!=null&&i.nota_ia!==i.nota?` <b>(IA deu ${br(i.nota_ia)}; ajustada para ${br(i.nota)} por falta de evidência)</b>`:""}</div></div>`;
+  const cmp=c.comparacao||{};
+  const mom=(xs,cls)=>xs.length?`<ol class="top10">${xs.map(m=>`<li>${m.t!=null?`<b>${fC(m.t)}</b> · `:""}${esc(m.o_que)}${m.evidencia?` <span class="hint" style="margin:0">(${esc(m.evidencia)})</span>`:""}${lk(m.t)}</li>`).join("")}</ol>`:'<p class="hint">A IA não apontou momentos com evidência suficiente.</p>';
+  const lst=xs=>xs.length?`<ul class="top10" style="list-style:disc">${xs.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:'<p class="hint">Nada com evidência suficiente.</p>';
+  return `<div class="aval">
+   <div class="atopo"><div><div class="n" style="color:${cor(av.nota)};font:700 84px/0.9 var(--display)">${av.nota==null?"–":br(av.nota)}<small style="font-size:30px;color:var(--muted)">/10</small></div>
+     <b style="text-transform:uppercase;font-size:18px;color:${cor(av.nota)}">${esc(av.classe)}</b><div class="hint" style="margin:2px 0 0">${av.tipo==="completa"?"avaliação completa":esc(av.tipo||"")} · categoria: <b>${esc(av.categoria_nome||"–")}</b> (${esc(av.categoria_origem||"")})</div></div>
+     <div class="ablocos"><div class="ablk"><span>Desempenho quantitativo <b>60%</b></span><b style="font-size:30px;color:${cor(av.quant)}">${av.quant==null?"–":br(av.quant)}</b><span class="hint" style="margin:0">números reais da live, calculados pelo código</span></div>
+       <div class="ablk"><span>Qualidade qualitativa <b>40%</b></span><b style="font-size:30px;color:${cor(av.qual)}">${av.qual==null?"–":br(av.qual)}</b><span class="hint" style="margin:0">análise do conteúdo pela IA${av.narracao_ouvida?" (com a narração)":" (só pelo chat)"}</span></div>
+       <div class="hint" style="grid-column:1/-1;margin:0">Nota = quantitativo × 0,6 + qualitativo × 0,4${av.quant!=null&&av.qual!=null?` = ${br(av.quant)} × 0,6 + ${br(av.qual)} × 0,4 = <b>${br(av.nota)}</b>`:""}</div></div></div>
+   ${cmp.ultima?`<div class="acomp"><b>Comparação com a live anterior do canal:</b> ${esc(cmp.ultima.titulo||"")} teve <b>${br(cmp.ultima.nota)}</b>/10 → esta live <b>${br(av.nota)}</b>/10 · evolução <b style="color:${cmp.evolucao>0?"#1d7a46":cmp.evolucao<0?"var(--hot)":"var(--muted)"}">${cmp.evolucao>0?"+":""}${br(cmp.evolucao)}</b> ponto(s)
+     ${(cmp.deltas||[]).length?`<div class="chips" style="margin-top:6px">${cmp.deltas.map(d=>`<span class="chip">${d.dif>0?"▲":d.dif<0?"▼":"="} ${esc(d.nome)} ${br(d.antes)} → ${br(d.agora)}</span>`).join("")}</div>`:""}
+     ${(cmp.anteriores||[]).length>1?`<p class="hint" style="margin:6px 0 0">Lives anteriores avaliadas: ${cmp.anteriores.map(x=>`${esc((x.titulo||"").slice(0,40))} (${br(x.nota)})`).join(" · ")}</p>`:""}</div>`:`<p class="hint">Comparação entre lives: aparece a partir da 2ª live deste canal avaliada pelo site.</p>`}
+   <h3 class="sub">Métricas quantitativas (60%)</h3>${(av.itens_quant||[]).map(i=>linhaItem(i,false)).join("")}
+   <h3 class="sub">Métricas qualitativas (40%) · critérios de ${esc(av.categoria_nome||"")}</h3>${(av.itens_qual||[]).map(i=>linhaItem(i,true)).join("")}
+   ${(av.fora||[]).length?`<div class="fora"><b>Limitações e dados ausentes:</b><ul>${av.fora.map(f=>`<li>${esc(f)}</li>`).join("")}</ul></div>`:""}
+   <div class="bonsruins" style="margin-top:14px"><div><h3 style="font-size:18px">Pontos fortes</h3>${lst(av.fortes||[])}</div><div class="ruim"><h3 style="font-size:18px">Pontos fracos</h3>${lst(av.fracos||[])}</div></div>
+   <div class="bonsruins" style="margin-top:14px"><div><h3 style="font-size:18px">5 melhores momentos</h3>${mom(av.melhores||[])}</div><div class="ruim"><h3 style="font-size:18px">5 momentos que precisam melhorar</h3>${mom(av.melhorar||[])}</div></div>
+   ${(av.recomendacoes||[]).length?`<div class="det" style="margin-top:14px"><h3 style="font-size:18px">Recomendações para a próxima transmissão</h3>${lst(av.recomendacoes)}</div>`:""}
+   <details class="abre" style="margin-top:10px"><summary><span class="hint" style="color:var(--hot)">▸ Como a nota é classificada</span></summary><div class="det"><div class="chips">${[["0–2,0","Muito ruim"],["2,1–4,0","Ruim"],["4,1–5,5","Abaixo da média"],["5,6–6,9","Regular"],["7,0–7,9","Boa"],["8,0–8,9","Muito boa"],["9,0–9,5","Excelente"],["9,6–10","Excepcional"]].map(([f,l])=>`<span class="chip">${f} ${l}</span>`).join("")}</div>
+     <p class="hint">Regras: nenhuma nota sem dados suficientes; quantidade de mensagens não é tratada como qualidade; tudo normalizado pela audiência e pela duração; audiência pequena não é punida; dado ausente fica fora da conta (os pesos são redistribuídos); sem evidência, a IA fica perto de 5. Os gráficos de audiência e de engajamento estão logo abaixo.</p></div></details>
+   ${detMomentos(c)?`<details class="abre" style="margin-top:6px"><summary><span class="hint" style="color:var(--hot)">▸ Momentos fortes para cortes (não entram na nota)</span></summary>${detMomentos(c)}</details>`:""}
+  </div>`;
+}
 function renderResumo(c){
   const nt=c.nota,chat=c.fonte==="chat";
   const cor=x=>x>=6.5?"#1d7a46":x>=4.5?"#b37400":"var(--hot)";
@@ -633,6 +672,7 @@ function renderResumo(c){
     ${novo?`<p class="hint"><b>Como ler:</b> cada parte compara esta ${chat?"live":"publicação"} com o <b>normal do próprio canal</b>. 5 = igual ao normal; 10 = o dobro ou mais; 0 = metade ou menos. A nota é a média das partes. Nada depende do esporte nem de número inventado.</p>`:`<p class="hint">A nota é a média dessas partes.</p>`}
     ${(nt.fora||[]).length?`<div class="fora"><b>Ficou fora da nota:</b><ul>${nt.fora.map(f=>`<li>${esc(f)}</li>`).join("")}</ul></div>`:""}
     ${novo&&detMomentos(c)?`<details class="abre" style="margin-top:8px"><summary><div class="parte" style="grid-template-columns:auto"><span><span class="seta">▸</span> Momentos fortes <span class="hint" style="font-size:12px">(não entram na nota: dependem do jogo, não da live) · clique para ver</span></span></div></summary>${detMomentos(c)}</details>`:""}</div></div>`:"";
+  if(c.avaliacao&&c.avaliacao.modelo===3)$("notaBox").innerHTML=htmlAvaliacao(c);
   const a=c.audiencia||{},sr=(c.serie||[]).filter(p=>p.espectadores);
   if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat&&!(c.atualizada||[]).length?'<p class="hint">Sem dados de audiência: a captura foi curta demais ou o YouTube não mostrou os espectadores desta live.</p>':"";return}
   let svg="";

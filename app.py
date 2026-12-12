@@ -524,6 +524,31 @@ def linha_do_tempo(res):
             "e para dar prioridade a cortes de lances confirmados):\n" + linhas + "\n\n")
 
 
+def texto_avaliacao(res):
+    """Instruções da avaliação qualitativa (40%), adaptadas à categoria da live."""
+    if res.get("fonte") != "chat":
+        return ""
+    cat = res.get("categoria", "auto")
+    cats = [cat] if cat in CATEGORIAS else list(CATEGORIAS)
+    crit = "\n".join(f"  [{CATEGORIAS[k][0]}] " + "; ".join(f"{NOMES[c]}: {d}" for c, d in CATEGORIAS[k][1].items()) for k in cats)
+    aud = res.get("audiencia") or {}
+    quedas = "; ".join(f"{q['rotulo']} −{q['saiu']} pessoas" for q in (aud.get("saidas_top") or [])[:5]) or "(sem dados de audiência)"
+    frios = "; ".join(f"{v['rotulo']} ({v['msgs']} msgs)" for v in (res.get("vales10") or [])[:5]) or "(sem dados)"
+    quentes = "; ".join(f"{v['rotulo']} ({v['msgs']} msgs)" for v in (res.get("picos10") or [])[:5]) or "(sem dados)"
+    narr = "SIM: há trechos da narração transcritos acima." if res.get("narracao") else "NÃO: a narração não foi ouvida; avalie só pelo que o chat revela e seja conservador (notas perto de 5 quando não houver evidência)."
+    return f"""AVALIAÇÃO QUALITATIVA DA LIVE (vale 40% da nota; o código calcula os outros 60% com números):
+Categoria: {"escolhida pelo usuário: " + CATEGORIAS[cat][0] if cat in CATEGORIAS else "não informada; escolha a mais adequada entre: " + ", ".join(CATEGORIAS)}
+Critérios (0 a 10 cada; 5 = normal, sem destaque):
+{crit}
+Narração ouvida? {narr}
+Momentos de chat mais quente: {quentes}
+Momentos de chat mais frio: {frios}
+Maiores saídas de público: {quedas}
+Regras: nunca dê nota sem justificativa; cite uma evidência real (mensagem do chat, trecho da narração ou número) para cada nota; sem evidência, fique perto de 5; não confunda quantidade de mensagens com qualidade; não penalize audiência pequena; não invente o que não está nos dados.
+
+"""
+
+
 def texto_sobre_live(res):
     cs, reps = res.get("sobre_live_cand") or ([], [])
     if not cs:
@@ -619,7 +644,7 @@ DESEMPENHO CONTRA O PRÓPRIO CANAL (calculado por código, NÃO recalcule):
 O QUE AS PESSOAS DIGITAM NA BUSCA DO YOUTUBE (autocomplete real; use para escolher palavras-chave; não é volume):
 {bus}
 
-{linha_do_tempo(res)}{texto_candidatos(res)}{texto_sobre_live(res)}SINAIS DE DEMANDA NOS COMENTÁRIOS (classificados por regras de texto):
+{linha_do_tempo(res)}{texto_candidatos(res)}{texto_sobre_live(res)}{texto_avaliacao(res)}SINAIS DE DEMANDA NOS COMENTÁRIOS (classificados por regras de texto):
 {sin}
 Pares de palavras mais repetidos: {big}
 Nomes mais citados: {", ".join(f"{n} ({k})" for n, k in res["nomes"]) or "(nenhum)"}
@@ -657,11 +682,12 @@ TAREFA:
 10. ALERTAS: ofensas, ataques, spam/golpe, apostas, informações a checar.
 12. SOBRE A LIVE: entre as MENSAGENS SOBRE A TRANSMISSÃO numeradas, diga pelos números quais ELOGIAM e quais CRITICAM a transmissão, o canal, a narração, os apresentadores, o entretenimento ou a experiência de assistir (delay, imagem, som, propaganda). Ignore as que falam só do jogo/time/jogador. Resuma em 1 frase o que o público elogiou e em 1 frase o que criticou.
 13. 20 TEMAS DE VÍDEO: liste 20 temas de vídeo tirados do que o público falou (momentos, piadas, apelidos, perguntas, pedidos, polêmicas, personagens). Ordene do mais forte para o mais fraco. Cada um com formato (TikTok, Reels, Shorts, YouTube longo, X), por que funcionaria, a evidência no chat (quantas mensagens ou uma mensagem real) e a força (alta, média ou baixa), sendo honesto: se tiver pouca evidência, marque baixa.
+14. AVALIAÇÃO (só se houver a seção AVALIAÇÃO QUALITATIVA): dê nota de 0 a 10 com justificativa e evidência para cada critério (conteudo, comunicacao, ritmo, interacao, organizacao); liste pontos fortes e pontos fracos; os 5 melhores momentos e os 5 que precisam melhorar, cada um com o horário da live (ex.: "1:23:05") e a evidência; e recomendações práticas para a próxima transmissão. Se faltar evidência, diga isso em vez de inventar.
 11. PAUTA DE CORTES PARA O EDITOR: escolha de 5 a 10 dos CANDIDATOS acima (use o id C1, C2...), os melhores para virar vídeo curto. Se menos candidatos valerem a pena, liste só esses, nunca invente candidato. Para cada um: início e fim (pode ajustar até 30 s em relação ao candidato, para pegar o lance inteiro e a reação), título, rede principal e gancho. Ordene por tempo.
 Para a palavra-chave, prefira termos que aparecem no autocomplete. Não invente fatos. Seja específico e curto. Responda em português.
 
 Responda SÓ com JSON neste formato:
-{{"veredito":{{"vale_corte":true,"motivo":"...","o_que_faltou":"..."}},"resumo":"3 frases de análise, como num relatório","momentos":[{{"momento":"M1","o_que_aconteceu":"...","reacao":"...","titulo_capitulo":"...","vale_corte":true}}],"temas":[{{"tema":"...","exemplo":"...","por_que":"..."}}],"sentimento":{{"positivo":60,"neutro":30,"negativo":10,"emocoes":["..."]}},"cortes":[{{"rede":"TikTok","momento":"M1 ou tema","titulo":"...","gancho":"...","texto_na_tela":"...","duracao":"15 s","sinal":"compartilhamento","notas":{{"gancho":4,"compartilhamento":5,"replay":3,"conversa":2}},"evidencia":"ex.: 312 mensagens no minuto, 'GOL DO SOSA' repetido 169x","confianca":"alta","por_que":"..."}}],"seo":{{"palavra_chave":"...","secundarias":["..."],"titulo_youtube":"...","descricao_youtube":"2 linhas","hashtags_youtube":["#..."],"tags_youtube":["..."],"legenda_tiktok":"primeira linha","hashtags_tiktok":["#..."]}},"video_longo":{{"titulo":"...","roteiro":["..."]}} ou null,"diagnostico":"...","proximos_conteudos":[{{"ideia":"...","formato":"TikTok/Shorts/longo...","baseado_em":"perguntas/pedidos/humor/momento","evidencia":"ex.: 23 comentários pedindo..."}}],"sobre_live":{{"elogios":[0,4],"criticas":[2],"resumo_elogios":"...","resumo_criticas":"..."}},"temas_video":[{{"tema":"...","formato":"Shorts","por_que":"...","evidencia":"...","forca":"alta"}}],"pauta":[{{"candidato":"C1","inicio":"23:05","fim":"23:50","titulo":"...","rede":"TikTok","gancho":"...","por_que":"..."}}],"alertas":["..."]}}
+{{"veredito":{{"vale_corte":true,"motivo":"...","o_que_faltou":"..."}},"resumo":"3 frases de análise, como num relatório","momentos":[{{"momento":"M1","o_que_aconteceu":"...","reacao":"...","titulo_capitulo":"...","vale_corte":true}}],"temas":[{{"tema":"...","exemplo":"...","por_que":"..."}}],"sentimento":{{"positivo":60,"neutro":30,"negativo":10,"emocoes":["..."]}},"cortes":[{{"rede":"TikTok","momento":"M1 ou tema","titulo":"...","gancho":"...","texto_na_tela":"...","duracao":"15 s","sinal":"compartilhamento","notas":{{"gancho":4,"compartilhamento":5,"replay":3,"conversa":2}},"evidencia":"ex.: 312 mensagens no minuto, 'GOL DO SOSA' repetido 169x","confianca":"alta","por_que":"..."}}],"seo":{{"palavra_chave":"...","secundarias":["..."],"titulo_youtube":"...","descricao_youtube":"2 linhas","hashtags_youtube":["#..."],"tags_youtube":["..."],"legenda_tiktok":"primeira linha","hashtags_tiktok":["#..."]}},"video_longo":{{"titulo":"...","roteiro":["..."]}} ou null,"diagnostico":"...","proximos_conteudos":[{{"ideia":"...","formato":"TikTok/Shorts/longo...","baseado_em":"perguntas/pedidos/humor/momento","evidencia":"ex.: 23 comentários pedindo..."}}],"sobre_live":{{"elogios":[0,4],"criticas":[2],"resumo_elogios":"...","resumo_criticas":"..."}},"temas_video":[{{"tema":"...","formato":"Shorts","por_que":"...","evidencia":"...","forca":"alta"}}],"avaliacao":{{"categoria":"esportes","criterios":{{"conteudo":{{"nota":6,"justificativa":"...","evidencia":"..."}},"comunicacao":{{"nota":5,"justificativa":"...","evidencia":"..."}},"ritmo":{{"nota":5,"justificativa":"...","evidencia":"..."}},"interacao":{{"nota":5,"justificativa":"...","evidencia":"..."}},"organizacao":{{"nota":5,"justificativa":"...","evidencia":"..."}}}},"pontos_fortes":["..."],"pontos_fracos":["..."],"melhores_momentos":[{{"horario":"1:02:10","o_que":"...","evidencia":"..."}}],"momentos_melhorar":[{{"horario":"0:45:00","o_que":"...","evidencia":"..."}}],"recomendacoes":["..."]}},"pauta":[{{"candidato":"C1","inicio":"23:05","fim":"23:50","titulo":"...","rede":"TikTok","gancho":"...","por_que":"..."}}],"alertas":["..."]}}
 
 MOMENTOS CITADOS:
 {mom}
@@ -860,6 +886,13 @@ def finalizar(job, job_id, info, res, titulo, link, demo, manual):
         res.pop("amostra_geral", None)
         for m in res["momentos"]:
             m["amostra"] = m["amostra"][:15]
+        if res.get("fonte") == "chat":
+            try:
+                res["avaliacao"] = avaliar_live(res, ia, res.get("categoria", "auto"))
+                res["comparacao"] = comparar_lives(res)
+            except Exception as e:
+                res["avaliacao"] = {"modelo": 3, "nota": None, "classe": "Erro", "fora": [f"A avaliação falhou: {type(e).__name__}: {e}"],
+                                    "itens_quant": [], "itens_qual": []}
         try:
             salvar(res)
         except Exception as e:
@@ -1121,6 +1154,7 @@ def capturar(cid):
 def capturar_demo(c):
     rnd = random.Random(5)
     c["titulo"] = c["titulo"] or "LIVE FICTÍCIA: PALMEIRAS X TOLUCA AO VIVO"
+    c["canal_id"] = "UC_demo"
     c["inicio_live"] = time.time() - 100 * 60
     base = ["vamo verdão", "que jogo", "CAZÉ", "salve do RJ", "kkkkk", "juiz ladrão", "manda salve", "delay grande hoje",
             "alguém sabe o placar do outro jogo?", "faz o react do gol depois", "chat tá voando",
@@ -1410,6 +1444,208 @@ def resumo_audiencia(serie):
     return out
 
 
+# ================= AVALIAÇÃO DA LIVE (0 a 10): 60% quantitativo + 40% qualitativo =================
+PESOS_QUANT = {"retencao": 20, "engajamento": 15, "estabilidade": 10, "crescimento": 10, "participacao": 5}
+PESOS_QUAL = {"conteudo": 10, "comunicacao": 10, "ritmo": 8, "interacao": 7, "organizacao": 5}
+NOMES = {"retencao": "Retenção de audiência (aproximada)", "engajamento": "Engajamento no chat", "estabilidade": "Estabilidade da audiência",
+         "crescimento": "Crescimento de espectadores", "participacao": "Participação de usuários únicos",
+         "conteudo": "Qualidade do conteúdo", "comunicacao": "Comunicação e clareza", "ritmo": "Ritmo e dinamismo",
+         "interacao": "Interação com o público", "organizacao": "Organização e consistência"}
+CATEGORIAS = {
+    "esportes": ("Esportes", {"conteudo": "o jogo/evento entregou emoção e momentos marcantes, e a transmissão aproveitou isso",
+                              "comunicacao": "narração e comentários claros, informativos e no tom certo",
+                              "ritmo": "a transmissão manteve energia nos lances e não ficou arrastada nas pausas (intervalo, jogo parado)",
+                              "interacao": "a transmissão conversou com o chat (leu mensagens, respondeu, puxou enquetes)",
+                              "organizacao": "pré-jogo, jogo e pós-jogo bem conduzidos, sem problemas técnicos (delay, imagem, som)"}),
+    "entretenimento": ("Entretenimento", {"conteudo": "humor e originalidade; capacidade de prender a atenção",
+                                          "comunicacao": "apresentadores claros e carismáticos", "ritmo": "dinamismo, sem buracos",
+                                          "interacao": "envolvimento do público e resposta ao chat", "organizacao": "roteiro e quadros bem encaixados"}),
+    "podcast": ("Podcast", {"conteudo": "profundidade da conversa e qualidade dos argumentos", "comunicacao": "clareza e escuta entre os participantes",
+                            "ritmo": "ritmo da conversa, sem enrolação", "interacao": "perguntas e participação do público",
+                            "organizacao": "pauta clara e assuntos bem divididos"}),
+    "games": ("Games", {"conteudo": "entretenimento da partida e das reações", "comunicacao": "explicação do que acontece no jogo",
+                        "ritmo": "continuidade, sem tempo morto", "interacao": "envolvimento da audiência e resposta ao chat",
+                        "organizacao": "consistência e qualidade técnica"}),
+    "educacao": ("Educação", {"conteudo": "valor do que foi ensinado", "comunicacao": "clareza e didática", "ritmo": "capacidade de manter a atenção",
+                              "interacao": "resposta às dúvidas do chat", "organizacao": "sequência lógica do conteúdo"}),
+    "financas": ("Finanças", {"conteudo": "profundidade e precisão das informações", "comunicacao": "clareza das explicações",
+                              "ritmo": "ritmo adequado ao tema", "interacao": "resposta às perguntas do público", "organizacao": "organização dos assuntos"}),
+}
+FAIXAS = [(2.0, "Muito ruim"), (4.0, "Ruim"), (5.5, "Abaixo da média"), (6.9, "Regular"), (7.9, "Boa"), (8.9, "Muito boa"), (9.5, "Excelente"), (10.0, "Excepcional")]
+
+
+def classificar(nota):
+    return next(r for lim, r in FAIXAS if round(nota, 1) <= lim)
+
+
+def categoria_de(c_cat, titulo, ia):
+    if c_cat in CATEGORIAS:
+        return c_cat, "escolhida"
+    sug = str(((ia or {}).get("avaliacao") or {}).get("categoria", "")).lower()
+    if sug in CATEGORIAS:
+        return sug, "detectada pela IA"
+    if re.search(r"\bx\b|vs|copa|liga|campeonato|jogo|final|rodada|open|match|gp\b", titulo or "", re.I):
+        return "esportes", "detectada pelo título"
+    return "entretenimento", "padrão"
+
+
+def clamp(x, a=0.0, b=10.0):
+    return round(max(a, min(b, x)), 1)
+
+
+def metricas_quant(res):
+    """Cada métrica: nota 0-10 com a conta escrita. Sem dados suficientes, a métrica fica fora (não é inventada)."""
+    serie = [p for p in res.get("serie") or [] if p.get("espectadores")]
+    aud, mt, cm = res.get("audiencia") or {}, res.get("metricas") or {}, res.get("comunidade") or {}
+    out, fora = {}, []
+    dur_min = len(serie)
+    if len(serie) < 10:
+        fora.append(f"Retenção, estabilidade e crescimento: precisam de 10 minutos ou mais de audiência medida (foram {len(serie)})")
+    else:
+        esp = [p["espectadores"] for p in serie]
+        pico, media = max(esp), statistics.mean(esp)
+        fim = statistics.mean(esp[-3:])
+        r_med, r_fim = media / pico, fim / pico
+        r = 0.6 * r_med + 0.4 * r_fim
+        out["retencao"] = {"nota": clamp((r - 0.40) / 0.55 * 10),
+                           "conta": f"em média {round(100 * r_med)}% do pico ficou assistindo e {round(100 * r_fim)}% ainda estava no fim "
+                                    f"(pico {n_br(pico)}). 40% = 0 · 95% = 10. Aproximada: a retenção real só o dono do canal vê."}
+        cv = statistics.pstdev(esp) / media
+        quedas = [(a - b) / a for a, b in zip(esp, esp[1:]) if b < a]
+        q_max = max(quedas, default=0)
+        bruscas = sum(1 for q in quedas if q >= 0.10)
+        out["estabilidade"] = {"nota": clamp(10 - min(5, cv / 0.30 * 5) - min(3, bruscas) - (1.5 if q_max >= 0.25 else 0)),
+                               "conta": f"variação de {round(100 * cv)}% em torno da média (30% tira 5 pontos); {bruscas} queda(s) brusca(s) de 10% ou mais em 1 min (−1 cada, até −3)"
+                                        f"{f'; maior queda: {round(100 * q_max)}%' if q_max else ''}{' (−1,5)' if q_max >= 0.25 else ''}"}
+        k = max(2, len(esp) // 5)
+        ini, fim5 = statistics.mean(esp[:k]), statistics.mean(esp[-k:])
+        g = (fim5 - ini) / ini
+        out["crescimento"] = {"nota": clamp(5 + g / 0.40 * 5),
+                              "conta": f"de {n_br(ini)} no começo da captura para {n_br(fim5)} no fim ({'+' if g >= 0 else ''}{round(100 * g)}%). "
+                                       f"Estável = 5 · +40% = 10 · −40% = 0"}
+    restrito = cm.get("modo") in ("membros_provavel", "restrito_provavel")
+    if cm.get("modo") == "membros_confirmado":  # só tira a métrica se o modo só membros cobriu 30% ou mais da captura
+        ini_c = res.get("offset", 0)
+        fim_c = ini_c + len(res.get("linha") or []) * 60
+        coberto = sum(max(0, min(m["ate"] if m["ate"] is not None else fim_c, fim_c) - max(m["de"] if m["de"] is not None else ini_c, ini_c))
+                      for m in cm.get("modo_membros", []))
+        restrito = fim_c > ini_c and coberto / (fim_c - ini_c) >= 0.30
+    media_aud = aud.get("media")
+    minutos_chat = len(res.get("linha") or [])
+    if not media_aud or minutos_chat < 10:
+        fora.append("Engajamento e participação: precisam de 10 minutos de chat e da audiência medida")
+    elif restrito:
+        fora.append("Engajamento e participação: o chat estava restrito (só membros ou modo lento), então não medem o público todo")
+    else:
+        e = mt.get("msgs_por_minuto", 0) / (media_aud / 1000)
+        pess = cm.get("pessoas") or 0
+        mpp = (cm.get("msgs_por_pessoa") or 0)
+        nota_e = 5 + 2.5 * math.log2(max(e, 1e-3) / 1.0)
+        if cm.get("pct_top10") and cm["pct_top10"] >= 60:
+            nota_e -= 1  # muita mensagem de pouca gente não é engajamento amplo
+        out["engajamento"] = {"nota": clamp(nota_e),
+                              "conta": f"{br_num(round(e, 2))} mensagens por minuto a cada mil espectadores (1 = nota 5; dobro = +2,5)"
+                                       + (f"; {cm['pct_top10']}% das mensagens vieram de 10% das pessoas (−1)" if cm.get("pct_top10", 0) >= 60 else "")
+                                       + ". Já normalizado pela audiência e pela duração."}
+        if pess:
+            p = 100 * pess / media_aud
+            out["participacao"] = {"nota": clamp(5 + 2.5 * math.log2(max(p, 1e-3) / 1.0)),
+                                   "conta": f"{n_br(pess)} pessoas diferentes comentaram = {br_num(round(p, 2))}% da audiência média (1% = 5; 4% = 10). "
+                                            f"Em média {br_num(mpp)} mensagens por pessoa."}
+        else:
+            fora.append("Participação: capturas antigas não contavam pessoas diferentes")
+    return out, fora
+
+
+def avaliar_live(res, ia, cat_pedida="auto"):
+    quant, fora = metricas_quant(res)
+    av = (ia or {}).get("avaliacao") or {}
+    cat, origem = categoria_de(cat_pedida, res.get("titulo") or (res.get("video") or {}).get("titulo"), ia)
+    tem_narr = bool(res.get("narracao"))
+    pouca = res.get("total", 0) < 300 and not tem_narr
+    qual = {}
+    for k in PESOS_QUAL:
+        x = (av.get("criterios") or {}).get(k) or {}
+        try:
+            nota = float(x.get("nota"))
+        except (TypeError, ValueError):
+            continue
+        if not str(x.get("justificativa", "")).strip():
+            continue  # regra: toda nota precisa de justificativa
+        bruta = clamp(nota)
+        fator = 0.5 if pouca else (0.75 if not tem_narr else 1.0)  # sem evidência forte, nada de notas extremas
+        qual[k] = {"nota": clamp(5 + (bruta - 5) * fator), "nota_ia": bruta, "conta": x.get("justificativa", ""), "evidencia": x.get("evidencia", "")}
+    if not qual:
+        fora.append("Parte qualitativa (40%): a IA não avaliou esta live (sem IA ou resposta incompleta)")
+    elif not tem_narr:
+        fora.append("Parte qualitativa feita só com o chat (a narração não foi ouvida): as notas da IA foram puxadas para perto de 5 "
+                    + ("pela metade" if pouca else "em 25%") + ", para não dar nota extrema sem evidência")
+
+    def media_pond(d, pesos):
+        tot = sum(pesos[k] for k in d)
+        return (round(sum(d[k]["nota"] * pesos[k] for k in d) / tot, 1), tot) if tot else (None, 0)
+    nq, peso_q = media_pond(quant, PESOS_QUANT)
+    nl, peso_l = media_pond(qual, PESOS_QUAL)
+    if peso_q < 30:  # regra 1: pelo menos metade do peso quantitativo
+        if nq is not None:
+            fora.append(f"Parte quantitativa não entrou: só {peso_q} de 60 pontos de peso tinham dados")
+        nq = None
+    if nq is not None and nl is not None:
+        final, tipo = round(nq * 0.6 + nl * 0.4, 1), "completa"
+    elif nq is not None:
+        final, tipo = nq, "só quantitativa"
+    elif nl is not None and peso_l >= 20:
+        final, tipo = None, "insuficiente"
+    else:
+        final, tipo = None, "insuficiente"
+    tl = lambda s: tempo_em_seg(s)
+    def momentos(lst):
+        out = []
+        for m in (lst or [])[:5]:
+            if isinstance(m, dict):
+                out.append({"t": tl(m.get("horario")), "o_que": m.get("o_que", ""), "evidencia": m.get("evidencia", "")})
+        return out
+    def peso_txt(d, pesos):
+        return [{"chave": k, "nome": NOMES[k], "peso": pesos[k], **d[k]} for k in pesos if k in d] + \
+               [{"chave": k, "nome": NOMES[k], "peso": pesos[k], "nota": None} for k in pesos if k not in d]
+    return {"modelo": 3, "nota": final, "classe": classificar(final) if final is not None else "Dados insuficientes", "tipo": tipo,
+            "quant": nq, "qual": nl, "itens_quant": peso_txt(quant, PESOS_QUANT), "itens_qual": peso_txt(qual, PESOS_QUAL),
+            "categoria": cat, "categoria_nome": CATEGORIAS[cat][0], "categoria_origem": origem, "fora": fora,
+            "fortes": [str(x) for x in (av.get("pontos_fortes") or [])][:6], "fracos": [str(x) for x in (av.get("pontos_fracos") or [])][:6],
+            "melhores": momentos(av.get("melhores_momentos")), "melhorar": momentos(av.get("momentos_melhorar")),
+            "recomendacoes": [str(x) for x in (av.get("recomendacoes") or [])][:6], "narracao_ouvida": tem_narr}
+
+
+def comparar_lives(res):
+    """Compara com as lives anteriores do mesmo canal avaliadas pelo site."""
+    cid = (res.get("video") or {}).get("canal_id")
+    if not cid:
+        return None
+    ant = []
+    try:
+        for x in listar():
+            av = x.get("avaliacao") or {}
+            if x.get("id") != res.get("id") and x.get("fonte") == "chat" and (x.get("video") or {}).get("canal_id") == cid and av.get("nota") is not None:
+                ant.append(x)
+    except Exception:
+        return None
+    if not ant:
+        return {"anteriores": []}
+    ant.sort(key=lambda x: -x.get("criado_em", 0))
+    ult = ant[0]["avaliacao"]
+    atual = res.get("avaliacao") or {}
+    deltas = []
+    for grupo in ("itens_quant", "itens_qual"):
+        antes = {i["chave"]: i.get("nota") for i in ult.get(grupo, [])}
+        for i in atual.get(grupo, []):
+            if i.get("nota") is not None and antes.get(i["chave"]) is not None:
+                deltas.append({"nome": i["nome"], "antes": antes[i["chave"]], "agora": i["nota"], "dif": round(i["nota"] - antes[i["chave"]], 1)})
+    return {"anteriores": [{"titulo": x.get("titulo"), "data": x.get("criado_em"), "nota": x["avaliacao"]["nota"], "id": x["id"]} for x in ant[:5]],
+            "ultima": {"titulo": ant[0].get("titulo"), "nota": ult["nota"]},
+            "evolucao": round(atual["nota"] - ult["nota"], 1) if atual.get("nota") is not None else None,
+            "deltas": sorted(deltas, key=lambda d: -abs(d["dif"]))}
+
+
 def escala(x):
     """Converte "quantas vezes o normal" em nota: metade do normal = 0 · normal = 5 · dobro do normal = 10."""
     return round(max(0.0, min(10.0, 5 + 5 * math.log2(max(x, 1e-6)))), 1)
@@ -1622,6 +1858,7 @@ def analisar_captura(c):
     if res["audiencia"].get("views") and not info.get("views"):
         info["views"] = res["audiencia"]["views"]
     res["comunidade"] = resumo_comunidade(c, res)
+    res["categoria"] = c.get("categoria", "auto")
     narr = c.get("narracao") or []
     if narr:
         res["narracao"] = narr[-400:]
@@ -1680,6 +1917,7 @@ class Pedido(BaseModel):
     link: str
     titulo: str = ""
     manual: str = ""
+    categoria: str = "auto"
 
 
 @app.post("/api/analisar")
@@ -1700,7 +1938,7 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-VERSAO = 5  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+VERSAO = 6  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
 
 
 def completar(x):
@@ -1765,6 +2003,11 @@ def completar(x):
             x["audiencia"] = {}
             notas.append("sem audiência, curtidas e saídas de público: na época o site ainda não media isso")
         x["nota"] = nota_engajamento(x, ia)
+        if chat:
+            x["avaliacao"] = avaliar_live(x, ia, x.get("categoria", "auto"))
+            x["comparacao"] = comparar_lives(x)
+            if not ((ia or {}).get("avaliacao")):
+                notas.append("a parte qualitativa da avaliação (40%) precisa de uma nova leitura da IA; a nota mostrada usa só os números")
     except Exception as e:
         notas.append(f"parte da atualização falhou ({type(e).__name__})")
     x["atualizada"] = notas
@@ -1826,7 +2069,9 @@ def api_live_iniciar(p: Pedido):
         for c in CAPTURAS.values():
             if c["status"] == "capturando" and c["link"] != "demo-live" and id_do_video(c["link"]) == vid:
                 return estado_publico(c)
-    return estado_publico(iniciar_captura(link, p.titulo.strip(), p.manual.strip() or MANUAL_PADRAO))
+    c = iniciar_captura(link, p.titulo.strip(), p.manual.strip() or MANUAL_PADRAO)
+    c["categoria"] = p.categoria if p.categoria in CATEGORIAS else "auto"
+    return estado_publico(c)
 
 
 @app.get("/api/live")
