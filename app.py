@@ -876,7 +876,7 @@ def guardar_captura(c):
 
 
 def info_live(vid):
-    it = yt_get("videos", {"part": "snippet,liveStreamingDetails,statistics", "id": vid}).get("items", [])
+    it = yt_get("videos", {"part": "snippet,liveStreamingDetails,statistics,contentDetails", "id": vid}).get("items", [])
     if not it:
         raise ValueError("Vídeo não encontrado. Confira o link.")
     return it[0]
@@ -964,7 +964,7 @@ def capturar(cid):
                 break
             if time.time() - c.get("salvo_em", 0) > 300:
                 guardar_captura(c)
-            if time.time() - ultima_checagem > 120:  # a cada 2 min: audiência, curtidas e se a live acabou
+            if time.time() - ultima_checagem > 60:  # a cada 1 min: audiência, curtidas e se a live acabou
                 ultima_checagem = time.time()
                 c["unidades"] += 1
                 try:
@@ -1020,9 +1020,11 @@ def capturar_demo(c):
              64: "Que defesa do goleiro do Toluca, salvou em cima da linha", 78: "Olha o grito do narrador, caiu da cadeira aqui",
              99: "Fim de jogo, o árbitro apita o fim"}
     c["narracao"] = [{"t": m * 60 + 20, "rotulo": fmt_tempo(m * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)} for m, t in falas.items()]
-    for k in range(0, 101, 2):  # audiência e curtidas fictícias a cada 2 min
+    extra = {23: 6000, 24: 2500, 51: 2500, 52: 900, 64: 1500, 78: 3000, 79: 1200, 35: 700, 88: 800, 12: 600, 99: 1800}
+    likes = 2000
+    for k in range(0, 101):  # audiência e curtidas fictícias a cada 1 min
         esp = 60000 + 900 * k - (25000 if 46 <= k <= 60 else 0) + (30000 if 22 <= k <= 30 else 0) + (15000 if 50 <= k <= 54 else 0)
-        likes = 2000 + 120 * k + (6000 if k >= 24 else 0) + (3000 if k >= 80 else 0) + (2500 if k >= 52 else 0)
+        likes += 120 + extra.get(k, 0) + rnd.randint(0, 80)
         c.setdefault("serie", []).append({"t": k * 60, "espectadores": esp, "likes": likes, "views": 150000 + 4000 * k})
     c["minutos"] = 100
     analisar_captura(c)
@@ -1094,22 +1096,34 @@ def candidatos_corte(res):
         if chat and acima_linha:  # olha o chat no minuto do lance e no seguinte (a reação vem depois)
             i = int((t - off) // 60)
             g["acima"] = max([g["acima"]] + [acima_linha[j] for j in (i, i + 1, i + 2) if 0 <= j < len(acima_linha)])
-        nota = sum(PESO_EVENTO.get(e, 0) for e in g["eventos"]) + 12 * min(g["acima"], 6) + (8 if g["empolgado"] else 0)
+        pontos = [(e.capitalize() if e != "VAR" else "VAR", PESO_EVENTO[e]) for e in sorted(g["eventos"], key=lambda e: -PESO_EVENTO.get(e, 0)) if PESO_EVENTO.get(e)]
+        if g["acima"] > 1:
+            pontos.append((f"chat {round(g['acima'], 1)}x acima do normal", round(12 * min(g["acima"], 6))))
+        if g["empolgado"]:
+            pontos.append(("narrador empolgado", 8))
         if g["narr"] and g.get("chat_ev"):
-            nota += 15  # narração e chat confirmam o mesmo lance
+            pontos.append(("narração e chat confirmam", 15))
         if not chat:
-            nota += min(40, g["msgs"] * 2) + min(20, g.get("likes", 0) // 50)
+            pontos.append((f"{g['msgs']} comentários citaram", min(40, g["msgs"] * 2)))
+            if g.get("likes", 0) >= 50:
+                pontos.append(("likes nesses comentários", min(20, g["likes"] // 50)))
+        nota = sum(p for _, p in pontos)
         if nota < 25:
             continue
         principal = max(g["eventos"], key=lambda e: PESO_EVENTO.get(e, 0)) if g["eventos"] else None
         antes, depois = JANELA.get(principal, (20, 35)) if chat or g["narr"] else (10, 40)
         ini, fim = max(0, t - antes), max(t + depois, g["t_fim"] + 15)
-        out.append({"nota": nota, "inicio": int(ini), "fim": int(min(fim, ini + 90)), "eventos": sorted(g["eventos"]),
+        out.append({"nota": nota, "pontos": pontos, "inicio": int(ini), "fim": int(min(fim, ini + 90)), "eventos": sorted(g["eventos"]),
                     "lance": principal or ("reação do chat" if chat else "momento citado"), "acima": round(g["acima"], 1),
                     "msgs": g["msgs"], "narracao": g["narr"][:3], "momento": g.get("momento"),
                     "confirmado_por": ([("narração")] if g["narr"] and g["eventos"] else []) + (["chat"] if g.get("chat_ev") else []),
                     "chat_ev": g.get("chat_ev", [])[:2]})
-    out = sorted(out, key=lambda c: -c["nota"])[:12]
+    out = sorted(out, key=lambda c: -c["nota"])
+    unicos = []  # o mesmo lance detectado pelo chat e pela narração com alguns segundos de diferença vira um só
+    for c in out:
+        if not any(c["eventos"] and set(c["eventos"]) & set(u["eventos"]) and abs(c["inicio"] - u["inicio"]) <= 150 for u in unicos):
+            unicos.append(c)
+    out = unicos[:12]
     out.sort(key=lambda c: c["inicio"])
     for k, c in enumerate(out, 1):
         c["id"] = f"C{k}"
@@ -1234,6 +1248,14 @@ def resumo_audiencia(serie):
         out.update(pico={"t": top["t"], "rotulo": fmt_tempo(top["t"]), "espectadores": top["espectadores"]},
                    menor={"t": low["t"], "rotulo": fmt_tempo(low["t"]), "espectadores": low["espectadores"]},
                    media=int(statistics.mean(p["espectadores"] for p in pts)))
+    quedas = []
+    for a, b in zip(pts, pts[1:]):
+        if b["espectadores"] < a["espectadores"]:
+            quedas.append({"de": a["t"], "ate": b["t"], "rotulo": f"{fmt_tempo(a['t'])}–{fmt_tempo(b['t'])}",
+                           "saiu": a["espectadores"] - b["espectadores"], "antes": a["espectadores"], "depois": b["espectadores"],
+                           "pct": round(100 * (a["espectadores"] - b["espectadores"]) / a["espectadores"], 1)})
+    if quedas:
+        out["saidas_top"] = sorted(quedas, key=lambda q: -q["saiu"])[:10]
     lk = [p for p in serie or [] if p.get("likes") is not None]
     ganhos = []
     for a, b in zip(lk, lk[1:]):
@@ -1241,7 +1263,11 @@ def resumo_audiencia(serie):
             ganhos.append({"de": a["t"], "ate": b["t"], "rotulo": f"{fmt_tempo(a['t'])}–{fmt_tempo(b['t'])}",
                            "ganho": b["likes"] - a["likes"], "por_min": round((b["likes"] - a["likes"]) / ((b["t"] - a["t"]) / 60))})
     if ganhos:
-        out["curtidas_top"] = sorted(ganhos, key=lambda g: -g["por_min"])[:3]
+        for g in ganhos:
+            g["meio"] = (g["de"] + g["ate"]) // 2
+            g["rotulo_meio"] = fmt_tempo(g["meio"])
+        out["curtidas_top"] = sorted(ganhos, key=lambda g: -g["por_min"])[:10]
+        out["curtidas_serie"] = [{"de": g["de"], "ate": g["ate"], "por_min": g["por_min"]} for g in ganhos]
         out["curtidas_total"] = lk[-1]["likes"]
         out["curtidas_ganhas"] = lk[-1]["likes"] - lk[0]["likes"]
     if lk and lk[-1].get("views"):
@@ -1255,12 +1281,12 @@ def nota_engajamento(res, ia):
     aud, mt = res.get("audiencia") or {}, res.get("metricas") or {}
     if res.get("fonte") == "chat" and aud.get("media"):
         r = mt.get("msgs_por_minuto", 0) / (aud["media"] / 1000)  # mensagens por minuto a cada mil espectadores
-        partes.append({"nome": "Conversa no chat", "nota": round(min(10, 10 * math.log10(1 + r) / math.log10(21)), 1),
+        partes.append({"chave": "conversa", "nome": "Conversa no chat", "nota": round(min(10, 10 * math.log10(1 + r) / math.log10(21)), 1),
                        "detalhe": f"{round(r, 2)} mensagens por minuto a cada mil espectadores"})
     likes, views = aud.get("curtidas_total") or res["video"].get("likes"), aud.get("views") or res["video"].get("views")
     if likes and views:
         pct = 100 * likes / views
-        partes.append({"nome": "Curtidas", "nota": round(min(10, pct / 4 * 10), 1), "detalhe": f"{round(pct, 2)}% das views curtiram (4% = nota 10)"})
+        partes.append({"chave": "curtidas", "nome": "Curtidas", "nota": round(min(10, pct / 4 * 10), 1), "detalhe": f"{round(pct, 2)}% das views curtiram (4% = nota 10)"})
     sen = (ia or {}).get("sentimento") or {}
     if not sen:  # sem IA, usa o saldo de elogios e críticas sobre a live, se houver
         sl = res.get("sobre_live") or {}
@@ -1270,12 +1296,12 @@ def nota_engajamento(res, ia):
         if not sen:
             raise ValueError
         saldo = float(sen.get("positivo", 0)) - float(sen.get("negativo", 0))
-        partes.append({"nome": "Clima do público", "nota": round(max(0, min(10, (saldo + 20) / 8)), 1),
+        partes.append({"chave": "clima", "nome": "Clima do público", "nota": round(max(0, min(10, (saldo + 20) / 8)), 1),
                        "detalhe": f"{sen.get('positivo')}% positivo, {sen.get('negativo')}% negativo" + (" (estimado pela IA)" if (ia or {}).get("sentimento") else " (elogios x críticas sobre a live)")})
     except (TypeError, ValueError):
         pass
     fortes = len([c for c in res.get("candidatos", []) if c["nota"] >= 60])
-    partes.append({"nome": "Momentos fortes", "nota": round(min(10, 2 + 2.7 * fortes), 1), "detalhe": f"{fortes} lances com nota alta"})
+    partes.append({"chave": "momentos", "nome": "Momentos fortes", "nota": round(min(10, 2 + 2.7 * fortes), 1), "detalhe": f"{fortes} momento(s) com 60 pontos ou mais (lance importante + reação do público)"})
     nota = round(statistics.mean(p["nota"] for p in partes), 1)
     rotulo = "muito alto" if nota >= 8 else "alto" if nota >= 6.5 else "médio" if nota >= 4.5 else "baixo"
     return {"nota": nota, "rotulo": rotulo, "partes": partes}
@@ -1333,12 +1359,26 @@ def analisar_chat(info, msgs, por_minuto):
         if 0 <= i < n and len(por_barra[i]) < 25 and k not in vistos[i]:
             vistos[i].add(k)
             por_barra[i].append(m["texto"][:160])
+    def separados(ordem, k=10, dist=3):
+        out = []
+        for i in ordem:
+            if all(abs(i - j) >= dist for j in out):
+                out.append(i)
+            if len(out) == k:
+                break
+        return out
+    item = lambda i: {"i": i, "t": (ini + i) * 60, "rotulo": fmt_tempo((ini + i) * 60), "msgs": linha[i],
+                      "exemplos": por_barra.get(i, [])[:3]}
+    picos10 = [item(i) for i in separados(sorted(range(n), key=lambda i: -linha[i]))]
+    meio = [i for i in range(2, n - 2) if linha[i] > 0] or list(range(n))  # ignora a ponta da captura (minutos incompletos)
+    vales10 = [item(i) for i in separados(sorted(meio, key=lambda i: linha[i]))]
     ev_chat = eventos_do_chat(msgs, ini)
     for m in momentos:
         perto = [e for e in ev_chat if m["inicio"] - 90 <= e["t"] <= m["inicio"] + 150]
         m["eventos"] = sorted({e["evento"] for e in perto})
         m["eventos_chat"] = [f"{e['evento']} ({e['n']} mensagens às {e['rotulo']})" for e in perto]
     return {"video": info, "total": len(msgs), "passo": 60, "offset": ini * 60, "linha": linha, "momentos": momentos, "fonte": "chat",
+            "picos10": picos10, "vales10": vales10,
             "eventos_chat": ev_chat, "textos_por_barra": {str(k): v for k, v in por_barra.items()},
             "sobre_live_cand": falas_sobre_live([m["texto"] for m in msgs]),
             "acima_linha": [round(x, 2) for x in score],
@@ -1363,12 +1403,16 @@ def analisar_captura(c):
     c.update(status="analisando", etapa=f"Analisando {c['n']:,} mensagens do chat...".replace(",", "."))
     guardar_captura(c)
     info = {"id": "demo" if c.get("demo") else id_do_video(c["link"]), "titulo": c["titulo"], "canal": c.get("canal", ""),
-            "canal_id": c.get("canal_id", ""), "live": True, "duracao": len(c["por_minuto"]) * 60, "views": 0, "likes": 0,
+            "canal_id": c.get("canal_id", ""), "live": True,
+            "duracao": (max((int(k) for k in c["por_minuto"]), default=0) + 1) * 60, "views": 0, "likes": 0,
             "n_comentarios": 0, "publicado_ts": c.get("inicio_live")}
     if not c.get("demo"):
         try:
             v = info_live(info["id"])
             st = v.get("statistics", {})
+            dur_vod = duracao_iso((v.get("contentDetails") or {}).get("duration"))
+            if dur_vod and dur_vod > 60:
+                info["duracao"] = dur_vod  # a live acabou: usa a duração da gravação
             info.update(canal=v["snippet"].get("channelTitle", ""), views=int(st.get("viewCount", 0)),
                         likes=int(st.get("likeCount", 0)), n_comentarios=int(st.get("commentCount", 0)))
         except Exception:

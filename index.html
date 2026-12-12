@@ -120,6 +120,23 @@ h3.sub{font-size:18px;margin-top:18px}
 .bonsruins .big{font:700 34px var(--display)}
 .tema20{display:grid;grid-template-columns:34px 1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:start}
 .tema20 .i{font:700 20px var(--display);color:var(--muted)}.f-alta{color:#1d7a46}.f-baixa{color:var(--muted)}.f-média,.f-media{color:#b37400}
+.stat.clic{cursor:pointer;outline:2px solid transparent}.stat.clic:hover{outline-color:var(--hot)}.stat .ver{display:block;font:600 11px var(--mono);color:var(--hot);margin-top:4px}
+.tl{margin-top:18px;border:1px solid var(--line);padding:14px 14px 10px}
+.tl svg{width:100%;height:auto;display:block;overflow:visible}
+.tl .mk{cursor:pointer}.tl .mk:hover circle,.tl .mk.on circle{r:13}
+.tlbox{border:2px solid var(--hot);padding:12px;margin-top:10px}
+.tlbox h3{font-size:20px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.abre summary{list-style:none;cursor:pointer}.abre summary::-webkit-details-marker{display:none}
+.abre .seta{display:inline-block;color:var(--hot);transition:transform .15s}.abre[open] .seta{transform:rotate(90deg)}
+.abre summary:hover .parte span:first-child{color:var(--hot)}
+.det{border:2px solid var(--accent);padding:12px;margin:4px 0 12px}
+.top10{margin:8px 0 0;padding-left:22px;display:grid;gap:4px;font-size:14px}
+.regras{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.regras span{border:1px solid var(--line);padding:3px 8px;background:var(--bg)}
+.mfs{display:grid;gap:10px;margin-top:6px}.mf{border-left:4px solid var(--line);padding-left:10px}.mf.ok{border-left-color:#1d7a46}
+.mfh{font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.selo{font:700 11px var(--mono);padding:1px 6px;border:1px solid var(--muted);color:var(--muted)}
+.mf.ok .selo{border-color:#1d7a46;color:#1d7a46}
+.mfbar{position:relative;height:10px;background:var(--bg);border:1px solid var(--line);margin-top:4px}.mfbar i{display:block;height:100%;background:var(--muted)}.mf.ok .mfbar i{background:#1d7a46}
+.mfbar .linha60{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
 </style>
 </head>
 <body>
@@ -186,13 +203,15 @@ h3.sub{font-size:18px;margin-top:18px}
     <div class="stat"><b id="sTotal"></b><span id="lTotal">comentários lidos</span></div>
     <div class="stat"><b id="sDur"></b><span>views do vídeo</span></div>
     <div class="stat"><b id="sAvg"></b><span id="lAvg">dos comentários citam um momento</span></div>
-    <div class="stat"><b id="sPk"></b><span id="lPk">momentos mais citados</span></div>
+    <div class="stat clic" id="statPk" title="Clique para ver os picos na linha do tempo"><b id="sPk"></b><span id="lPk">momentos mais citados</span><span class="ver">ver na linha do tempo ↓</span></div>
   </div>
   <div class="kpis">
     <div class="stat"><b id="kEng"></b><span id="lEng">taxa de engajamento (likes + comentários ÷ views)</span></div>
     <div class="stat"><b id="kLk"></b><span id="lLk">likes a cada mil views</span></div>
     <div class="stat"><b id="kCm"></b><span id="lCm">comentários a cada mil views</span></div>
   </div>
+  <div id="tempo"></div>
+  <div id="pv"></div>
   <p class="hint">A API pública do YouTube não mostra taxa de clique, retenção nem compartilhamentos. Esses dados só o dono do canal vê no YouTube Studio.</p>
   <div id="canal"></div>
 </section>
@@ -346,6 +365,7 @@ function show(c){
   $("lResumo").textContent=chat?"Resumo da live":"Resumo do vídeo";
   renderResumo(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
   renderPauta(c);
+  renderTempo(c);renderPV(c);
   renderCanal(c.canal);
   $("bigr").innerHTML=(c.bigramas||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhuma expressão repetida.</span>';
   $("nomes").innerHTML=(c.nomes||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhum nome detectado.</span>';
@@ -402,11 +422,104 @@ function show(c){
   $("res").scrollIntoView({behavior:"smooth"});
 }
 
+function renderTempo(c){
+  const ms=c.momentos||[],chat=c.fonte==="chat",v=c.video||{};
+  if(!ms.length){$("tempo").innerHTML="";return}
+  const dur=Math.max(v.duracao||0,(c.offset||0)+c.linha.length*c.passo,...ms.map(m=>m.inicio+60));
+  const ft=s=>{s=Math.max(0,Math.round(s));return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`};
+  const W=1000,L=30,R=30,Y=80,X=t=>L+(W-L-R)*t/dur;
+  const passo=[60,300,600,900,1800,3600].find(p=>dur/p<=10)||7200;
+  let s=`<rect x="${L}" y="${Y-6}" width="${W-L-R}" height="12" fill="var(--line)"/>`;
+  if(chat&&c.offset>0)s+=`<rect x="${X(c.offset)}" y="${Y-6}" width="${X(c.offset+c.linha.length*c.passo)-X(c.offset)}" height="12" fill="var(--deep)" opacity=".35"><title>trecho em que o chat foi capturado</title></rect>`;
+  for(let t=0;t<=dur-passo/3;t+=passo)s+=`<line x1="${X(t)}" x2="${X(t)}" y1="${Y+8}" y2="${Y+14}" stroke="var(--muted)"/><text x="${X(t)}" y="${Y+30}" text-anchor="middle" style="font-size:13px">${ft(t)}</text>`;
+  s+=`<text x="${X(dur)}" y="${Y+30}" text-anchor="end" style="font-size:13px;font-weight:700">${ft(dur)}</text>`;
+  ms.forEach((m,i)=>{const x=X(m.inicio),alto=i%2===1,ly=alto?Y-52:Y-30;
+    s+=`<g class="mk" data-m="${i}"><line x1="${x}" x2="${x}" y1="${ly+4}" y2="${Y-8}" stroke="var(--hot)" stroke-width="2"/><circle cx="${x}" cy="${Y}" r="10" fill="var(--hot)"/><text x="${x}" y="${Y+4}" text-anchor="middle" style="fill:#fff;font:700 10px var(--mono)">${i+1}</text>
+    <text x="${x}" y="${ly}" text-anchor="middle" style="fill:var(--hot);font:700 14px var(--mono)">${ft(m.inicio)}</text><title>${esc(m.id)} · ${ft(m.inicio)} · clique para ver</title></g>`});
+  $("tempo").innerHTML=`<div class="tl" id="tl"><h3 style="font-size:20px">Linha do tempo ${chat?"da live":"do vídeo"} · ${ft(dur)} de duração</h3>
+    <p class="hint" style="margin:2px 0 6px">Os ${ms.length} picos no horário ${chat?"da gravação da live":"do vídeo"}. Clique num número para ver o que foi escrito naquele momento.${chat&&c.offset>0?" A faixa escura é o trecho em que o chat foi capturado.":""}</p>
+    <svg viewBox="0 0 1000 120" role="img" aria-label="Linha do tempo com os picos">${s}</svg>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${ms.map((m,i)=>`<button class="btn alt" style="padding:6px 10px;font-size:14px" data-m="${i}">${i+1} · ${ft(m.inicio)}</button>`).join("")}</div>
+    <div id="tlInfo"></div></div>`;
+  const abrir=i=>{const m=ms[i],vid=v.id&&v.id!=="demo"?v.id:null;
+    document.querySelectorAll("#tl [data-m]").forEach(e=>e.classList.toggle("on",e.dataset.m==i));
+    const nz=t=>String(t).trim().toLowerCase().replace(/(.)\1{2,}/g,"$1$1").replace(/\s+/g," ");
+    const idx=Math.round((m.inicio-(c.offset||0))/c.passo),vis=new Set(),tx=[],rep={};
+    [...(m.amostra||[]).map(a=>[a.texto,a.likes]),...((c.textos_por_barra||{})[idx]||[]).map(t=>[t,0])].forEach(([t,q])=>{const k=nz(t);if(vis.has(k)||tx.length>=30)return;vis.add(k);tx.push(t);rep[t]=q});
+    $("tlInfo").innerHTML=`<div class="tlbox"><h3>Pico ${i+1} · ${ft(m.inicio)} <span class="hint" style="margin:0">${chat?`${n(m.citacoes)} mensagens em 3 min · ${br(m.acima)}x o normal`:`${m.citacoes} comentários citaram este momento`}</span></h3>
+      ${(m.eventos||[]).length?`<div>${m.eventos.map(e=>`<span class="ev">${esc(e)}</span>`).join("")}</div>`:""}
+      ${(m.narracao||[]).length?`<p class="narr"><b>NARRAÇÃO</b> ${esc(m.narracao.slice(0,3).join(" / "))}</p>`:""}
+      ${vid?`<p><a href="https://youtu.be/${vid}?t=${Math.max(0,m.inicio-20)}" target="_blank" rel="noopener"><b>▶ Assistir este momento na gravação (${ft(Math.max(0,m.inicio-20))})</b></a></p>`:""}
+      <b style="font-size:14px">O que foi escrito ${chat?"no chat":"nos comentários"} neste momento:</b>
+      ${tx.map(t=>`<p class="quote" style="margin:5px 0">${esc(t)}${rep[t]>1?` <b>· ${n(rep[t])}${chat?"×":" ❤"}</b>`:""}</p>`).join("")||'<p class="hint">Sem mensagens guardadas.</p>'}</div>`};
+  $("tl").onclick=e=>{const g=e.target.closest("[data-m]");if(g)abrir(+g.dataset.m)};
+  $("statPk").onclick=()=>{$("tl").scrollIntoView({behavior:"smooth",block:"start"});abrir(0)};
+}
+const fT=s=>{s=Math.max(0,Math.round(s));return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`};
+const fH=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?`${h} h `:"")+(m?`${m} min`:"")||`${s} s`};
+function durLive(c){const v=c.video||{};return Math.max(v.duracao||0,(c.offset||0)+(c.linha||[]).length*(c.passo||60),...(c.serie||[]).map(p=>p.t),60)}
+function detCurtidas(c){
+  const a=c.audiencia||{},serie=a.curtidas_serie||[],top=a.curtidas_top||[];
+  if(!serie.length)return `<div class="det"><p class="hint">Ainda não dá para mostrar: o site mede as curtidas a cada 1 minuto e precisa de pelo menos 2 medições. Deixe a captura rodando mais tempo.</p></div>`;
+  const dur=durLive(c),W=1000,H=230,L=60,R=20,B=28,T=30,X=t=>L+(W-L-R)*t/dur,vMax=Math.max(...serie.map(g=>g.por_min),1)*1.15,Y=v=>H-B-(H-B-T)*v/vMax;
+  const rank=new Map(top.map((g,i)=>[g.de,i+1]));
+  const passo=[300,600,900,1800,3600].find(p=>dur/p<=10)||7200;
+  let s="";for(let k=0;k<=3;k++){const v=vMax*k/3;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(Math.round(v))}</text>`}
+  serie.forEach(g=>{const r=rank.get(g.de),x=X(g.de),w=Math.max(X(g.ate)-x-.5,1.5);
+    s+=`<rect x="${x}" y="${Y(g.por_min)}" width="${w}" height="${H-B-Y(g.por_min)}" fill="${r?"var(--accent)":"var(--deep)"}" opacity="${r?1:.35}"><title>${fT(g.de)}–${fT(g.ate)}: ${n(g.por_min)} curtidas por minuto</title></rect>`;
+    if(r)s+=`<text x="${x+w/2}" y="${Y(g.por_min)-6}" text-anchor="middle" style="font:700 12px var(--mono);fill:var(--ink)">${r}</text>`});
+  for(let t=0;t<=dur-passo/3;t+=passo)s+=`<text x="${X(t)}" y="${H-8}" text-anchor="middle">${fT(t)}</text>`;
+  s+=`<text x="${X(dur)}" y="${H-8}" text-anchor="end" style="font-weight:700">${fT(dur)}</text>`;
+  const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t-30)}" target="_blank" rel="noopener">assistir</a>`:"";
+  return `<div class="det"><h3 style="font-size:18px">Os ${top.length} momentos com mais curtidas · live de ${fH(dur)}</h3>
+   <p class="hint" style="margin:2px 0 6px">Cada barra é 1 minuto da gravação; a altura é quantas curtidas a live ganhou naquele minuto. Em amarelo, numerados, os ${top.length} maiores.</p>
+   <div class="chartbox"><svg viewBox="0 0 1000 230" role="img" aria-label="Curtidas por minuto ao longo da live">${s}</svg></div>
+   <ol class="top10">${top.map(g=>`<li><b>aos ${esc(g.rotulo_meio||fT((g.de+g.ate)/2))}</b> <span class="hint" style="margin:0">(entre ${fT(g.de)} e ${fT(g.ate)})</span> · <b>+${n(g.ganho)}</b> curtidas, ${n(g.por_min)} por minuto${lk(g.de)}</li>`).join("")}</ol>
+   <p class="hint">O YouTube não diz em que segundo cada curtida foi dada: o site anota o total a cada 1 minuto e vê onde ele subiu mais rápido. A precisão é de cerca de 1 minuto.</p></div>`;
+}
+function detMomentos(c){
+  const cs=(c.candidatos||[]).slice().sort((a,b)=>b.nota-a.nota).slice(0,10);
+  if(!cs.length)return "";
+  const vid=(c.video||{}).id;
+  const fortes=cs.filter(x=>x.nota>=60).length;
+  return `<div class="det"><h3 style="font-size:18px">O que é "momento forte"?</h3>
+   <p style="margin:4px 0 8px">Um trecho que <b>tem cara de virar corte</b>: aconteceu um lance importante <b>e</b> o público reagiu. O código dá pontos para cada trecho; com <b>60 pontos ou mais</b>, é momento forte.</p>
+   <div class="regras"><span><b>Gol</b> 50</span><span><b>Pênalti / vermelho</b> 40</span><span><b>Trave</b> 25</span><span><b>Defesa</b> 22</span><span><b>VAR</b> 15</span><span><b>Chat acima do normal</b> 12 por "x" (até 72)</span><span><b>Narrador empolgado</b> 8</span><span><b>Narração + chat concordam</b> 15</span></div>
+   <p class="hint" style="margin:8px 0 4px">Como entra na nota de 0 a 10: nenhum momento forte = 2 · 1 = 4,7 · 2 = 7,4 · 3 ou mais = 10.</p>
+   <h3 style="font-size:16px;margin-top:10px">Nesta ${c.fonte==="chat"?"live":"análise"}: ${fortes} momento(s) forte(s)</h3>
+   <div class="mfs">${cs.map(x=>{const ok=x.nota>=60,pct=Math.min(100,x.nota/150*100);return `<div class="mf ${ok?"ok":""}">
+     <div class="mfh"><b>${esc(x.rotulo)}</b> · ${esc(x.lance)} <span class="selo">${ok?"✔ FORTE":"fraco"}</span>${vid&&vid!=="demo"?` <a href="https://youtu.be/${vid}?t=${x.inicio}" target="_blank" rel="noopener">assistir</a>`:""}</div>
+     <div class="mfbar"><i style="width:${pct}%"></i><span class="linha60" style="left:${60/150*100}%" title="60 pontos"></span></div>
+     <div class="hint" style="margin:2px 0 0">${(x.pontos||[]).map(([t,p])=>`${esc(t)} <b>+${p}</b>`).join(" · ")||"–"} = <b>${Math.round(x.nota)} pontos</b></div></div>`}).join("")}</div>
+   <p class="hint">A risca na barra marca os 60 pontos. Passou dela, é forte.</p></div>`;
+}
+function renderPV(c){
+  const P=c.picos10||[],V=c.vales10||[];
+  if(!P.length){$("pv").innerHTML="";return}
+  const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t)}" target="_blank" rel="noopener">assistir</a>`:"";
+  const lista=(xs,tipo)=>`<ol class="top10">${xs.map(x=>`<li><button class="linkbtn" data-pv="${x.i}"><b>${esc(x.rotulo)}</b></button> · ${n(x.msgs)} mensagens${lk(x.t)}${x.exemplos.length?`<br><span class="hint" style="margin:0">${x.exemplos.map(esc).join(" · ")}</span>`:""}</li>`).join("")}</ol>`;
+  $("pv").innerHTML=`<div class="bonsruins" style="margin-top:16px"><div><h3 style="font-size:18px">🔥 10 minutos com MAIS mensagens</h3><p class="hint" style="margin:2px 0">Onde o chat mais falou.</p>${lista(P)}</div>
+    <div class="ruim"><h3 style="font-size:18px">💤 10 minutos com MENOS mensagens</h3><p class="hint" style="margin:2px 0">Onde o chat esfriou: pode ser intervalo, jogo parado ou conteúdo que não prendeu.</p>${lista(V)}</div></div>
+    <div id="pvInfo"></div>`;
+  $("pv").onclick=e=>{const b=e.target.closest("[data-pv]");if(!b)return;const i=+b.dataset.pv,tx=(c.textos_por_barra||{})[i]||[];
+    $("pvInfo").innerHTML=`<div class="tlbox"><h3>${fT((c.offset||0)+i*c.passo)} · ${n(c.linha[i])} mensagens</h3>${tx.map(t=>`<p class="quote" style="margin:5px 0">${esc(t)}</p>`).join("")||'<p class="hint">Sem mensagens guardadas.</p>'}</div>`;
+    $("pvInfo").scrollIntoView({block:"nearest",behavior:"smooth"})};
+}
+function detSaidas(c){
+  const q=(c.audiencia||{}).saidas_top||[];
+  if(!q.length)return "";
+  const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t)}" target="_blank" rel="noopener">assistir</a>`:"";
+  return `<details class="abre" style="margin-top:12px"><summary><h3 class="sub" style="margin:0"><span class="seta">▸</span> 10 momentos em que mais gente SAIU da live <span class="hint" style="font-size:13px;color:var(--hot)">clique para abrir</span></h3></summary>
+   <div class="det"><p class="hint" style="margin:0 0 6px">Quedas de espectadores medidas a cada 1 minuto. Vale olhar o que estava passando: intervalo, jogo parado, propaganda...</p>
+   <ol class="top10">${q.map(x=>`<li><b>${esc(x.rotulo)}</b> · <b style="color:var(--hot)">−${n(x.saiu)}</b> pessoas (${br(x.pct)}%): de ${n(x.antes)} para ${n(x.depois)}${lk(x.de)}</li>`).join("")}</ol></div></details>`;
+}
 function renderResumo(c){
   const nt=c.nota,chat=c.fonte==="chat";
   const cor=x=>x>=6.5?"#1d7a46":x>=4.5?"#b37400":"var(--hot)";
   $("notaBox").innerHTML=nt?`<div class="nota"><div><div class="n" style="color:${cor(nt.nota)}">${br(nt.nota)}<small>/10</small></div><b style="text-transform:uppercase">engajamento ${esc(nt.rotulo)}</b></div>
-    <div>${nt.partes.map(p=>`<div class="parte"><span>${esc(p.nome)}</span><span class="tr"><i style="width:${p.nota*10}%;background:${cor(p.nota)}"></i></span><b>${br(p.nota)}</b></div><div class="hint" style="margin:-2px 0 6px 158px">${esc(p.detalhe)}</div>`).join("")}
+    <div>${nt.partes.map(p=>{const det=p.chave==="curtidas"?detCurtidas(c):p.chave==="momentos"?detMomentos(c):"";
+      const linha=`<div class="parte"><span>${det?'<span class="seta">▸</span> ':""}${esc(p.nome)}</span><span class="tr"><i style="width:${p.nota*10}%;background:${cor(p.nota)}"></i></span><b>${br(p.nota)}</b></div><div class="hint" style="margin:-2px 0 6px 158px">${esc(p.detalhe)}${det?` · <span style="color:var(--hot)">${p.chave==="momentos"?"clique para entender":"clique para abrir"}</span>`:""}</div>`;
+      return det?`<details class="abre"><summary>${linha}</summary>${det}</details>`:linha}).join("")}
     <p class="hint">A nota é a média dessas partes. Cada parte tem a conta escrita ao lado, para qualquer pessoa conferir.</p></div></div>`:"";
   const a=c.audiencia||{},sr=(c.serie||[]).filter(p=>p.espectadores);
   if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat?'<p class="hint">Sem dados de audiência (o YouTube não mostrou espectadores desta live).</p>':"";return}
@@ -416,12 +529,12 @@ function renderResumo(c){
     const X=t=>L+(W-L-45)*t/tMax,Y=v=>H-B-(H-B-T)*v/vMax;
     const ft=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}`:`${Math.floor(s/60)} min`};
     for(let k=0;k<=3;k++){const v=vMax*k/3;svg+=`<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(Math.round(v/1000))} mil</text>`}
-    (a.curtidas_top||[]).forEach(g=>{svg+=`<rect x="${X(g.de)}" y="${T}" width="${Math.max(X(g.ate)-X(g.de),2)}" height="${H-B-T}" fill="var(--accent)" opacity=".25"><title>${g.rotulo}: +${n(g.ganho)} curtidas</title></rect>`});
+    (a.curtidas_top||[]).slice(0,3).forEach(g=>{svg+=`<rect x="${X(g.de)}" y="${T}" width="${Math.max(X(g.ate)-X(g.de),2)}" height="${H-B-T}" fill="var(--accent)" opacity=".25"><title>${g.rotulo}: +${n(g.ganho)} curtidas</title></rect>`});
     svg+=`<polyline fill="none" stroke="var(--deep)" stroke-width="2.5" points="${sr.map(p=>`${X(p.t)},${Y(p.espectadores)}`).join(" ")}"/>`;
     if(a.pico)svg+=`<circle cx="${X(a.pico.t)}" cy="${Y(a.pico.espectadores)}" r="5" fill="var(--hot)"/><text x="${X(a.pico.t)}" y="${Y(a.pico.espectadores)-9}" text-anchor="${X(a.pico.t)>900?"end":"middle"}" style="fill:var(--hot);font-weight:700">pico</text>`;
     if(a.menor)svg+=`<circle cx="${X(a.menor.t)}" cy="${Y(a.menor.espectadores)}" r="5" fill="var(--muted)"/>`;
     for(let k=0;k<=5;k++){const t=tMax*k/5;svg+=`<text x="${X(t)}" y="${H-6}" text-anchor="middle">${ft(t)}</text>`}
-    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3><div class="chartbox"><svg viewBox="0 0 1000 200" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 2 min). Faixas amarelas: os trechos que mais ganharam curtidas.</p>`;
+    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3><div class="chartbox"><svg viewBox="0 0 1000 200" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 1 min). Faixas amarelas: os trechos que mais ganharam curtidas.</p>`;
   }
   const ct=a.curtidas_top||[];
   $("audBox").innerHTML=`<div class="audcards">
@@ -429,7 +542,8 @@ function renderResumo(c){
     <div class="stat"><b>${a.menor?n(a.menor.espectadores):"–"}</b><span>menor audiência${a.menor?" · aos "+esc(a.menor.rotulo):""}</span></div>
     <div class="stat"><b>${a.media?n(a.media):"–"}</b><span>média de espectadores</span></div>
     <div class="stat"><b>${a.curtidas_ganhas!=null?"+"+n(a.curtidas_ganhas):"–"}</b><span>curtidas durante a captura</span></div></div>
-    ${ct.length?`<h3 class="sub">Momentos com mais curtidas</h3>${ct.map((g,i)=>`<p class="narr"><b>${i+1}º · ${esc(g.rotulo)}</b> +${n(g.ganho)} curtidas (${n(g.por_min)} por minuto)</p>`).join("")}`:""}
+    ${ct.length?`<h3 class="sub">Momentos com mais curtidas <span class="hint" style="font-size:13px">(os 10 estão em "Curtidas", na nota acima)</span></h3>${ct.slice(0,3).map((g,i)=>`<p class="narr"><b>${i+1}º · ${esc(g.rotulo)}</b> +${n(g.ganho)} curtidas (${n(g.por_min)} por minuto)</p>`).join("")}`:""}
+    ${detSaidas(c)}
     ${svg}`;
 }
 function renderSobre(c){
@@ -477,12 +591,7 @@ function renderCanal(k){
     <div class="stat"><b>${k.posicao?k.posicao+"º":"–"}</b><span>posição entre os ${k.n_base+1} ${esc(k.nome_formato)} recentes</span></div>
   </div>
   ${k.dias_no_ar<2?'<p class="hint">Vídeo com menos de 2 dias no ar: as views ainda vão crescer, compare pelo ritmo por dia.</p>':""}
-  <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:16px">${tbl("Mais acima do normal",k.melhores)}${tbl("Mais abaixo do normal",k.piores)}</div>
-  <div class="grid2" style="grid-template-columns:1fr 1fr 1fr;margin-top:16px">
-    <div><h3 style="font-size:16px">Formatos nos últimos ${k.n_canal} vídeos</h3><div class="bars">${(k.formatos||[]).map(f=>`<div class="bar"><span>${esc(f.formato)}</span><span class="tr"><i style="width:${f.pct}%"></i></span><b>${f.pct}%</b></div>`).join("")}</div><p class="hint">${(k.formatos||[]).map(f=>`${esc(f.formato)}: mediana ${n(f.mediana)} views`).join(" · ")}</p></div>
-    ${grp("Dia da publicação (mediana)",k.por_dia)}${grp("Período (horário de Brasília)",k.por_periodo)}
-  </div>
-  <p class="hint">Dia e período são observação dos últimos vídeos, não regra: o jogo costuma decidir o horário. Título deste vídeo: ${k.titulo_chars} caracteres; os que mais performaram têm em média ${k.titulos_top_chars}. Na busca, títulos longos podem ser cortados por volta de 70 caracteres.</p>`;
+`;
 }
 
 async function loadHist(){
