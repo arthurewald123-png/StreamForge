@@ -1219,7 +1219,7 @@ def eventos_do_chat(msgs, ini):
     return sorted(out, key=lambda e: e["t"])
 
 
-SOBRE_LIVE = re.compile(r"caz[eé]|cazetv|\blive\b|transmiss|narra[cç]|narrador|comentarist|resenha|est[uú]dio|delay|atrasad|"
+SOBRE_LIVE = re.compile(r"caz[eé]|cazetv|\blive\b|transmiss|narra[cç]|narrador|comentarist|resenha|est[uú]dio|delay|atrasad|c[aâ]mera|[aâ]ngulo|zoom|"
                         r"imagem|travand|travou|qualidade|\bsom\b|[aá]udio|propaganda|an[uú]ncio|intervalo|melhor canal|"
                         r"\bcanal\b|assistir aqui|ver aqui|\bchat\b|apresentador|entrevista", re.I)
 POS = re.compile(r"\b(top|brab[oa]|melhor|amo|adoro|boa|bom|foda|incr[ií]vel|sensacional|parab[eé]ns|perfeit|show|outro n[ií]vel|"
@@ -1234,7 +1234,7 @@ def falas_sobre_live(textos, limite=250):
     rep, primeiro = collections.Counter(), {}
     for t in textos:
         k = normaliza(t)
-        if len(k) < 6 or not SOBRE_LIVE.search(t):
+        if len(k) < 4 or not SOBRE_LIVE.search(t):
             continue
         rep[k] += 1
         primeiro.setdefault(k, t[:200])
@@ -1298,36 +1298,86 @@ def resumo_audiencia(serie):
     return out
 
 
-def nota_engajamento(res, ia):
-    """Nota de 0 a 10 com critério aberto: média das partes que dá para medir."""
-    partes = []
-    aud, mt = res.get("audiencia") or {}, res.get("metricas") or {}
-    if res.get("fonte") == "chat" and aud.get("media"):
-        r = mt.get("msgs_por_minuto", 0) / (aud["media"] / 1000)  # mensagens por minuto a cada mil espectadores
-        partes.append({"chave": "conversa", "nome": "Conversa no chat", "nota": round(min(10, 10 * math.log10(1 + r) / math.log10(21)), 1),
-                       "detalhe": f"{round(r, 2)} mensagens por minuto a cada mil espectadores"})
-    likes, views = aud.get("curtidas_total") or res["video"].get("likes"), aud.get("views") or res["video"].get("views")
-    if likes and views:
-        pct = 100 * likes / views
-        partes.append({"chave": "curtidas", "nome": "Curtidas", "nota": round(min(10, pct / 4 * 10), 1), "detalhe": f"{round(pct, 2)}% das views curtiram (4% = nota 10)"})
-    sen = (ia or {}).get("sentimento") or {}
-    if not sen:  # sem IA, usa o saldo de elogios e críticas sobre a live, se houver
-        sl = res.get("sobre_live") or {}
-        if sl.get("pct_elogios") is not None:
-            sen = {"positivo": sl["pct_elogios"], "negativo": 100 - sl["pct_elogios"]}
+def escala(x):
+    """Converte "quantas vezes o normal" em nota: metade do normal = 0 · normal = 5 · dobro do normal = 10."""
+    return round(max(0.0, min(10.0, 5 + 5 * math.log2(max(x, 1e-6)))), 1)
+
+
+def historico_canal(res):
+    """Retenção e conversa das outras lives deste canal já capturadas pelo site (régua própria)."""
+    cid, eu = (res.get("video") or {}).get("canal_id"), res.get("id")
+    ret, conv = [], []
+    if not cid:
+        return ret, conv
     try:
-        if not sen:
-            raise ValueError
-        saldo = float(sen.get("positivo", 0)) - float(sen.get("negativo", 0))
-        partes.append({"chave": "clima", "nome": "Clima do público", "nota": round(max(0, min(10, (saldo + 20) / 8)), 1),
-                       "detalhe": f"{sen.get('positivo')}% positivo, {sen.get('negativo')}% negativo" + (" (estimado pela IA)" if (ia or {}).get("sentimento") else " (elogios x críticas sobre a live)")})
-    except (TypeError, ValueError):
+        for x in listar():
+            if x.get("id") == eu or x.get("fonte") != "chat" or (x.get("video") or {}).get("canal_id") != cid:
+                continue
+            a = x.get("audiencia") or {}
+            if a.get("media") and a.get("pico") and len(x.get("serie") or []) >= 10:
+                ret.append(a["media"] / a["pico"]["espectadores"])
+                conv.append((x.get("metricas") or {}).get("msgs_por_minuto", 0) / (a["media"] / 1000))
+    except Exception:
         pass
-    fortes = len([c for c in res.get("candidatos", []) if c["nota"] >= 60])
-    partes.append({"chave": "momentos", "nome": "Momentos fortes", "nota": round(min(10, 2 + 2.7 * fortes), 1), "detalhe": f"{fortes} momento(s) com 60 pontos ou mais (lance importante + reação do público)"})
+    return ret, conv
+
+
+def nota_engajamento(res, ia):
+    """Nota de 0 a 10 em que 5 = o normal do próprio canal. Só entra o que dá para comparar com o canal."""
+    partes, fora = [], []
+    chat = res.get("fonte") == "chat"
+    k = res.get("canal") or {}
+    if k.get("outlier") is not None:
+        partes.append({"chave": "audiencia", "nome": "Audiência", "nota": escala(k["outlier"]),
+                       "detalhe": f"{n_br(res['video'].get('views'))} views = {br_num(k['outlier'])}x o normal de {k['nome_formato']} do canal ({n_br(k['mediana_views'])})"
+                                  + (" · a live ainda pode crescer" if chat and k.get("dias_no_ar", 9) < 1 else "")})
+        partes.append({"chave": "curtidas", "nome": "Curtidas e comentários", "nota": escala(k["eng_rel"]),
+                       "detalhe": f"{br_num(k['eng'])}% das views curtiram ou comentaram; o normal do canal é {br_num(k['mediana_eng'])}% ({br_num(k['eng_rel'])}x)"})
+    else:
+        fora.append("Audiência e curtidas: não deu para comparar com o canal (" + (k.get("aviso") or "sem dados do canal") + ")")
+    aud, mt = res.get("audiencia") or {}, res.get("metricas") or {}
+    ret_h, conv_h = historico_canal(res)
+    if chat and aud.get("media") and aud.get("pico") and len(res.get("serie") or []) >= 10:
+        ret = aud["media"] / aud["pico"]["espectadores"]
+        conv = mt.get("msgs_por_minuto", 0) / (aud["media"] / 1000)
+        if len(ret_h) >= 3:
+            base = statistics.median(ret_h)
+            partes.append({"chave": "ficou", "nome": "Quem ficou", "nota": escala(ret / base),
+                           "detalhe": f"média de {n_br(aud['media'])} assistindo para um pico de {n_br(aud['pico']['espectadores'])} ({round(100 * ret)}%); nas outras {len(ret_h)} lives capturadas do canal: {round(100 * base)}%"})
+            if conv_h and statistics.median(conv_h) > 0:
+                bc = statistics.median(conv_h)
+                partes.append({"chave": "conversa", "nome": "Conversa no chat", "nota": escala(conv / bc),
+                               "detalhe": f"{br_num(round(conv, 2))} mensagens por minuto a cada mil pessoas; nas outras lives do canal: {br_num(round(bc, 2))}"})
+        else:
+            fora.append(f"Quem ficou e conversa no chat: entram na nota quando o site tiver 3 lives deste canal capturadas por 10 minutos ou mais (tem {len(ret_h)}). "
+                        f"Nesta: {round(100 * ret)}% do pico ficou assistindo em média; {br_num(round(conv, 2))} mensagens por minuto a cada mil pessoas")
+    elif chat:
+        fora.append("Quem ficou: a captura foi curta demais para medir a audiência (precisa de 10 minutos ou mais)")
+    sl = res.get("sobre_live") or {}
+    tot = (sl.get("n_elogios") or 0) + (sl.get("n_criticas") or 0)
+    if tot >= 10 and sl.get("pct_elogios") is not None:
+        partes.append({"chave": "opiniao", "nome": "Opinião sobre a " + ("transmissão" if chat else "produção"),
+                       "nota": round(sl["pct_elogios"] / 10, 1),
+                       "detalhe": f"{sl['pct_elogios']}% elogios e {100 - sl['pct_elogios']}% críticas entre {n_br(tot)} mensagens sobre a {'live' if chat else 'vídeo/canal'} (metade e metade = 5)"})
+    else:
+        fora.append("Opinião sobre a transmissão: menos de 10 mensagens elogiando ou criticando a live")
+    if chat and aud.get("media") and mt.get("msgs_por_minuto") is not None and mt["msgs_por_minuto"] / (aud["media"] / 1000) < 0.2:
+        fora.append("Atenção: o YouTube entregou poucas mensagens para o tamanho da audiência (chat em modo lento, só para inscritos ou filtrado). "
+                    "Os números de chat desta live ficam subestimados")
+    if not partes:
+        return {"nota": None, "rotulo": "sem dados", "partes": [], "fora": fora}
     nota = round(statistics.mean(p["nota"] for p in partes), 1)
-    rotulo = "muito alto" if nota >= 8 else "alto" if nota >= 6.5 else "médio" if nota >= 4.5 else "baixo"
-    return {"nota": nota, "rotulo": rotulo, "partes": partes}
+    rotulo = ("muito acima do normal" if nota >= 7.5 else "acima do normal" if nota >= 5.8 else
+              "normal para o canal" if nota >= 4.2 else "abaixo do normal" if nota >= 2.5 else "muito abaixo do normal")
+    return {"nota": nota, "rotulo": rotulo, "partes": partes, "fora": fora, "modelo": 2}
+
+
+def n_br(x):
+    return f"{int(x or 0):,}".replace(",", ".")
+
+
+def br_num(x):
+    return str(x).replace(".", ",")
 
 
 def analisar_chat(info, msgs, por_minuto):
@@ -1440,10 +1490,17 @@ def analisar_captura(c):
                         likes=int(st.get("likeCount", 0)), n_comentarios=int(st.get("commentCount", 0)))
         except Exception:
             pass
+    serie = c.get("serie") or []
+    ult = next((p for p in reversed(serie) if p.get("likes") is not None), None)
+    if ult:  # se o YouTube não devolver os números no fim, usa a última medição da captura
+        if not info.get("likes"):
+            info["likes"] = ult["likes"]
+        if not info.get("views") and ult.get("views"):
+            info["views"] = ult["views"]
     res = analisar_chat(info, c["msgs"], c["por_minuto"])
-    res["serie"] = c.get("serie") or []
+    res["serie"] = serie
     res["audiencia"] = resumo_audiencia(res["serie"])
-    if res["audiencia"].get("views"):
+    if res["audiencia"].get("views") and not info.get("views"):
         info["views"] = res["audiencia"]["views"]
     narr = c.get("narracao") or []
     if narr:
@@ -1521,7 +1578,7 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-VERSAO = 3  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+VERSAO = 4  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
 
 
 def completar(x):

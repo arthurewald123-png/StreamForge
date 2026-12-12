@@ -144,6 +144,8 @@ h3.sub{font-size:18px;margin-top:18px}
 .tlink{font:700 12px var(--mono);white-space:nowrap;color:var(--hot);text-decoration:none;border:1px solid var(--hot);padding:1px 6px}
 a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);border-color:var(--line);font-weight:500}
 .sig .mais{padding:6px 10px;font-size:13px;margin-top:6px}.sig .todas{max-height:420px;overflow:auto;border-top:1px solid var(--line);margin-top:6px}
+.regua{display:flex;justify-content:space-between;width:150px;margin-top:8px;border-top:3px solid;border-image:linear-gradient(90deg,var(--hot),#b37400,#1d7a46) 1;font:600 11px var(--mono);color:var(--muted);padding-top:2px}
+.fora{font-size:13px;border:1px dashed var(--line);padding:8px 12px;margin-top:8px;color:var(--muted)}.fora ul{margin:4px 0 0;padding-left:18px}.fora b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -539,7 +541,7 @@ function detMomentos(c){
   return `<div class="det"><h3 style="font-size:18px">O que é "momento forte"?</h3>
    <p style="margin:4px 0 8px">Um trecho que <b>tem cara de virar corte</b>: aconteceu um lance importante <b>e</b> o público reagiu. O código dá pontos para cada trecho; com <b>60 pontos ou mais</b>, é momento forte.</p>
    <div class="regras"><span><b>Gol</b> 50</span><span><b>Pênalti / vermelho</b> 40</span><span><b>Trave</b> 25</span><span><b>Defesa</b> 22</span><span><b>VAR</b> 15</span><span><b>Chat acima do normal</b> 12 por "x" (até 72)</span><span><b>Narrador empolgado</b> 8</span><span><b>Narração + chat concordam</b> 15</span></div>
-   <p class="hint" style="margin:8px 0 4px">Como entra na nota de 0 a 10: nenhum momento forte = 2 · 1 = 4,7 · 2 = 7,4 · 3 ou mais = 10.</p>
+   <p class="hint" style="margin:8px 0 4px">Serve para a pauta de cortes. <b>Não entra na nota da live</b>, porque depende do jogo (um 0x0 ou um jogo de tênis não tem "gol"). Hoje o código reconhece lances de futebol.</p>
    <h3 style="font-size:16px;margin-top:10px">Nesta ${c.fonte==="chat"?"live":"análise"}: ${fortes} momento(s) forte(s)</h3>
    <div class="mfs">${cs.map(x=>{const ok=x.nota>=60,pct=Math.min(100,x.nota/150*100);return `<div class="mf ${ok?"ok":""}">
      <div class="mfh"><b>${esc(x.rotulo)}</b> · ${esc(x.lance)} <span class="selo">${ok?"✔ FORTE":"fraco"}</span>${vid&&vid!=="demo"?` <a href="https://youtu.be/${vid}?t=${x.inicio}" target="_blank" rel="noopener">assistir</a>`:""}</div>
@@ -578,11 +580,14 @@ function detSaidas(c){
 function renderResumo(c){
   const nt=c.nota,chat=c.fonte==="chat";
   const cor=x=>x>=6.5?"#1d7a46":x>=4.5?"#b37400":"var(--hot)";
-  $("notaBox").innerHTML=nt?`<div class="nota"><div><div class="n" style="color:${cor(nt.nota)}">${br(nt.nota)}<small>/10</small></div><b style="text-transform:uppercase">engajamento ${esc(nt.rotulo)}</b></div>
+  const novo=nt&&nt.modelo===2;
+  $("notaBox").innerHTML=nt?`<div class="nota"><div><div class="n" style="color:${nt.nota==null?"var(--muted)":cor(nt.nota)}">${nt.nota==null?"–":br(nt.nota)}<small>/10</small></div><b style="text-transform:uppercase">${novo?esc(nt.rotulo):"engajamento "+esc(nt.rotulo)}</b>${novo?`<div class="regua"><span>0</span><span>5</span><span>10</span></div><div class="hint" style="margin:2px 0 0;font-size:12px">metade do normal · normal do canal · dobro</div>`:""}</div>
     <div>${nt.partes.map(p=>{const det=p.chave==="curtidas"?detCurtidas(c):p.chave==="momentos"?detMomentos(c):"";
       const linha=`<div class="parte"><span>${det?'<span class="seta">▸</span> ':""}${esc(p.nome)}</span><span class="tr"><i style="width:${p.nota*10}%;background:${cor(p.nota)}"></i></span><b>${br(p.nota)}</b></div><div class="hint" style="margin:-2px 0 6px 158px">${esc(p.detalhe)}${det?` · <span style="color:var(--hot)">${p.chave==="momentos"?"clique para entender":"clique para abrir"}</span>`:""}</div>`;
       return det?`<details class="abre"><summary>${linha}</summary>${det}</details>`:linha}).join("")}
-    <p class="hint">A nota é a média dessas partes. Cada parte tem a conta escrita ao lado, para qualquer pessoa conferir.</p></div></div>`:"";
+    ${novo?`<p class="hint"><b>Como ler:</b> cada parte compara esta ${chat?"live":"publicação"} com o <b>normal do próprio canal</b>. 5 = igual ao normal; 10 = o dobro ou mais; 0 = metade ou menos. A nota é a média das partes. Nada depende do esporte nem de número inventado.</p>`:`<p class="hint">A nota é a média dessas partes.</p>`}
+    ${(nt.fora||[]).length?`<div class="fora"><b>Ficou fora da nota:</b><ul>${nt.fora.map(f=>`<li>${esc(f)}</li>`).join("")}</ul></div>`:""}
+    ${novo&&detMomentos(c)?`<details class="abre" style="margin-top:8px"><summary><div class="parte" style="grid-template-columns:auto"><span><span class="seta">▸</span> Momentos fortes <span class="hint" style="font-size:12px">(não entram na nota: dependem do jogo, não da live) · clique para ver</span></span></div></summary>${detMomentos(c)}</details>`:""}</div></div>`:"";
   const a=c.audiencia||{},sr=(c.serie||[]).filter(p=>p.espectadores);
   if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat&&!(c.atualizada||[]).length?'<p class="hint">Sem dados de audiência: a captura foi curta demais ou o YouTube não mostrou os espectadores desta live.</p>':"";return}
   let svg="";
