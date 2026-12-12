@@ -353,7 +353,7 @@ def analisar(info, coms):
             "com_minutagem": com_min, "pct_minutagem": round(100 * com_min / max(len(coms), 1), 1),
             "top_comentarios": [{"texto": c["texto"][:300], "likes": c["likes"], "respostas": c["respostas"]} for c in ordenados[:15]],
             "palavras": palavras([c["texto"] for c in coms], 15), "emojis": emo,
-            "bigramas": bigramas([c["texto"] for c in coms]), "sinais": sinais(coms), "nomes": nomes(coms),
+            "bigramas": bigramas([c["texto"] for c in coms]), "sinais": sinais([dict(c, t=minuto_citado(c["texto"])) for c in coms]), "nomes": nomes(coms),
             "ritmo": ritmo(coms, info.get("publicado_ts")),
             "amostra_geral": [c["texto"][:200] for c in ordenados[15:215]]}
 
@@ -368,13 +368,27 @@ SINAIS = {
 }
 
 
+def minuto_citado(texto):
+    m = MINUTAGEM.search(texto)
+    return int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
+
+
 def sinais(coms):
     out = []
     for chave, (nome, rx) in SINAIS.items():
         cs = [c for c in coms if rx.search(c["texto"]) and not (chave == "perguntas" and SINAIS["rever"][1].search(c["texto"]))]
-        cs.sort(key=lambda c: -c["likes"])
+        cs.sort(key=lambda c: (-c["likes"], c.get("t") if c.get("t") is not None else 10 ** 9))
+        exemplos, vistos = [], set()
+        for c in cs:  # até 80 mensagens diferentes, cada uma com o horário (no vídeo/live) em que foi escrita ou que cita
+            k = re.sub(r"(.)\1{2,}", r"\1\1", c["texto"].strip().lower())
+            if k in vistos:
+                continue
+            vistos.add(k)
+            exemplos.append({"texto": c["texto"][:220], "likes": c["likes"], "t": c.get("t")})
+            if len(exemplos) == 80:
+                break
         out.append({"chave": chave, "nome": nome, "n": len(cs), "pct": round(100 * len(cs) / max(len(coms), 1), 1),
-                    "likes": sum(c["likes"] for c in cs), "exemplos": [{"texto": c["texto"][:200], "likes": c["likes"]} for c in cs[:5]]})
+                    "likes": sum(c["likes"] for c in cs), "exemplos": exemplos})
     return out
 
 
@@ -923,6 +937,10 @@ def capturar(cid):
                 if c["parar"]:
                     break
                 time.sleep(1)
+        if c.get("cancelado") or not c.get("chat_id"):
+            c.update(status="cancelada", etapa="Captura cancelada antes de começar.")
+            guardar_captura(c)
+            return
         token, ultima_checagem = c.get("token"), time.time()
         while not c["parar"]:
             if c["unidades"] + 5 > c["orcamento"]:
@@ -985,6 +1003,10 @@ def capturar(cid):
             fim = time.time() + espera
             while time.time() < fim and not c["parar"]:
                 time.sleep(min(1, fim - time.time()))
+        if c.get("cancelado"):
+            c.update(status="cancelada", etapa="Captura cancelada. Nada foi analisado (sem gastar a IA).", msgs=[])
+            guardar_captura(c)
+            return
         analisar_captura(c)
     except Exception as e:
         c.update(status="erro", etapa=str(e) or type(e).__name__, erro=True)
@@ -1348,7 +1370,7 @@ def analisar_chat(info, msgs, por_minuto):
         mx = max(m["acima"] for m in momentos)
         for m in momentos:
             m["prioridade"] = round(100 * m["acima"] / mx)
-    coms = [{"texto": m["texto"], "likes": 0, "respostas": 0} for m in msgs]
+    coms = [{"texto": m["texto"], "likes": 0, "respostas": 0, "t": m["t"]} for m in sorted(msgs, key=lambda m: m["t"])]
     rep = collections.Counter(normaliza(m["texto"]) for m in msgs)
     supers = [m["texto"] for m in msgs if m.get("super")][:10]
     por_barra = collections.defaultdict(list)
@@ -1443,26 +1465,34 @@ def iniciar_captura(link, titulo, manual, cid=None, anterior=None):
                      "manual": manual, "criado_em": time.time(), "n": 0, "minutos": 0, "unidades": 0,
                      "orcamento": LIVE_ORCAMENTO, "msgs": [], "por_minuto": {}, "ultimas": [],
                      "demo": link.strip().lower() == "demo-live"}
+    for k, v in {"n": 0, "minutos": 0, "unidades": 0, "orcamento": LIVE_ORCAMENTO, "msgs": [], "por_minuto": {}, "ultimas": [],
+                 "manual": manual or MANUAL_PADRAO, "titulo": titulo, "link": link, "criado_em": time.time()}.items():
+        c.setdefault(k, v)  # capturas antigas salvas no banco podem não ter todos os campos
     c["parar"] = False
+    c["cancelado"] = False
     CAPTURAS[cid] = c
     threading.Thread(target=capturar, args=(cid,), daemon=True).start()
     return c
 
 
-def retomar_capturas():
-    """Se o servidor reiniciou no meio de uma live, continua de onde parou (perde só o intervalo em que ficou fora)."""
+def marcar_interrompidas():
+    """Quando o servidor reinicia (ex.: a cada atualização no GitHub), NADA volta a rodar sozinho.
+    Capturas que estavam rodando ficam como 'interrompida' e só continuam se a pessoa clicar em Continuar."""
     try:
         for c in capturas_salvas():
-            if c.get("status") == "capturando" and time.time() - c.get("criado_em", 0) < 8 * 3600 and c["id"] not in CAPTURAS:
-                c["etapa"] = "O servidor reiniciou; retomando a captura..."
-                iniciar_captura(c["link"], c["titulo"], c["manual"], c["id"], c)
+            if c.get("status") in ("capturando", "analisando") and c["id"] not in CAPTURAS:
+                c.update(status="interrompida", parar=True,
+                         etapa="O servidor reiniciou e esta captura parou. Se a live ainda estiver no ar, clique em Continuar.")
+                c["msgs"] = c.get("msgs") or []
+                CAPTURAS[c["id"]] = c
+                guardar_captura(c)
     except Exception:
         pass
 
 
 @app.on_event("startup")
 def ao_iniciar():
-    threading.Thread(target=retomar_capturas, daemon=True).start()
+    threading.Thread(target=marcar_interrompidas, daemon=True).start()
 
 
 # ---------------- rotas ----------------
@@ -1537,7 +1567,8 @@ def api_live_iniciar(p: Pedido):
 
 @app.get("/api/live")
 def api_live_lista():
-    return [estado_publico(c) for c in sorted(CAPTURAS.values(), key=lambda c: -c["criado_em"])][:10]
+    return [estado_publico(c) for c in sorted(CAPTURAS.values(), key=lambda c: -c["criado_em"])
+            if c["status"] != "cancelada"][:10]
 
 
 @app.get("/api/live/{cid}")
@@ -1576,6 +1607,30 @@ def api_live_narracao(cid: str, f: Fala):
     item = {"t": t, "rotulo": fmt_tempo(t), "texto": texto, "eventos": eventos_na_fala(texto)}
     c.setdefault("narracao", []).append(item)
     return {"ok": True, "item": item}
+
+
+@app.post("/api/live/{cid}/cancelar")
+def api_live_cancelar(cid: str):
+    c = CAPTURAS.get(cid)
+    if not c:
+        raise HTTPException(404, "Captura não encontrada.")
+    if c["status"] == "capturando":
+        c.update(parar=True, cancelado=True, etapa="Cancelando...")
+    else:
+        c.update(status="cancelada", etapa="Captura descartada.", msgs=[])
+        guardar_captura(c)
+    return estado_publico(c)
+
+
+@app.post("/api/live/{cid}/continuar")
+def api_live_continuar(cid: str):
+    c = CAPTURAS.get(cid)
+    if not c:
+        raise HTTPException(404, "Captura não encontrada.")
+    if c["status"] != "interrompida":
+        return estado_publico(c)
+    c.update(status="capturando", etapa="Continuando a captura...", cancelado=False)
+    return estado_publico(iniciar_captura(c["link"], c["titulo"], c.get("manual") or MANUAL_PADRAO, c["id"], c))
 
 
 @app.get("/api/ping")

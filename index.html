@@ -138,6 +138,12 @@ h3.sub{font-size:18px;margin-top:18px}
 .mfbar{position:relative;height:10px;background:var(--bg);border:1px solid var(--line);margin-top:4px}.mfbar i{display:block;height:100%;background:var(--muted)}.mf.ok .mfbar i{background:#1d7a46}
 .mfbar .linha60{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
 .relogio{font-size:15px;border-left:4px solid var(--hot);padding:4px 10px;background:color-mix(in srgb,var(--hot) 7%,transparent)}
+.faixa{border:1px dashed var(--line);padding:6px 10px 8px;margin:6px 0;background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.faixa svg{width:100%;height:auto;display:block}
+.smsg{display:block;font-size:13.5px;line-height:1.45;padding:6px 0;border-bottom:1px dashed var(--line)}.smsg .tlink{display:inline-block;margin:0 0 3px}.smsg>span:last-child{display:block}
+.tlink{font:700 12px var(--mono);white-space:nowrap;color:var(--hot);text-decoration:none;border:1px solid var(--hot);padding:1px 6px}
+a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);border-color:var(--line);font-weight:500}
+.sig .mais{padding:6px 10px;font-size:13px;margin-top:6px}.sig .todas{max-height:420px;overflow:auto;border-top:1px solid var(--line);margin-top:6px}
 </style>
 </head>
 <body>
@@ -225,7 +231,7 @@ h3.sub{font-size:18px;margin-top:18px}
   <div class="peaks" id="peaks"></div>
   <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:18px"><div><h3 style="font-size:18px" id="lTop">Comentários com mais likes</h3><div id="topc"></div></div><div><h3 style="font-size:18px">Palavras e emojis mais usados</h3><div class="chips" id="words" style="margin-top:8px"></div><h3 style="font-size:18px;margin-top:14px">Expressões que se repetem</h3><div class="chips" id="bigr" style="margin-top:8px"></div><h3 style="font-size:18px;margin-top:14px">Nomes mais citados</h3><div class="chips" id="nomes" style="margin-top:8px"></div></div></div>
   <div id="convbox"></div>
-  <h3 class="sub">O que o público pede e sente</h3><p class="hint" style="margin-top:2px">Comentários separados por regras de texto (perguntas, pedidos, humor...). Um comentário pode entrar em mais de um grupo.</p>
+  <h3 class="sub">O que o público pede e sente</h3><p class="hint" style="margin-top:2px">Comentários separados por regras de texto (perguntas, pedidos, humor...). Um comentário pode entrar em mais de um grupo. <span id="sinaisInfo"></span></p>
   <div class="peaks" id="sinais"></div>
   <div id="ritmo"></div>
 </section>
@@ -313,7 +319,7 @@ async function tickLive(id){
   renderCap(c);
   if(c.status==="pronto"&&c.job){delete capPoll[id];const s=await (await fetch("/api/status/"+c.job)).json();if(s.resultado){show(s.resultado);loadHist()}return}
   if(c.status!=="capturando"&&window.ouvindo===c.id&&window.pararOuvir)window.pararOuvir();
-  if(c.status==="erro"){delete capPoll[id];return}
+  if(c.status==="erro"||c.status==="cancelada"||c.status==="interrompida"){delete capPoll[id];return}
   setTimeout(()=>tickLive(id),5000);
 }
 function renderCap(c){
@@ -336,11 +342,15 @@ function renderCap(c){
   ${(c.ultimas||[]).length&&c.status==="capturando"?`<div>${c.ultimas.map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</div>`:""}
   ${(c.narracao_ultimas||[]).length?`<div><b style="font-size:14px">O que está rolando (narração transcrita · ${n(c.n_narracao)} trechos)</b>${c.narracao_ultimas.slice().reverse().map(x=>`<p class="narr"><b>${esc(x.rotulo)}</b> ${(x.eventos||[]).map(e=>`<span class="ev">${esc(e)}</span>`).join("")}${esc(x.texto)}</p>`).join("")}</div>`:""}
   ${(c.eventos||[]).length?`<div class="chips">${c.eventos.map(x=>`<span class="chip"><b>${esc(x.rotulo)}</b> ${x.eventos.map(esc).join(", ")}</span>`).join("")}</div>`:""}
-  ${c.status==="capturando"?`<div class="row" style="margin-top:4px"><button class="btn alt" data-stop="${esc(c.id)}">Parar e analisar agora</button>${window.ouvindo===c.id?`<button class="btn alt" data-mute="1">Parar de ouvir</button>`:`<button class="btn" data-ouvir="${esc(c.id)}">🎧 Ouvir a narração</button>`}</div>`:""}
+  ${c.status==="interrompida"?`<div class="row" style="margin-top:4px"><button class="btn" data-cont="${esc(c.id)}">▶ Continuar captura</button><button class="btn alt" data-cancel="${esc(c.id)}">Descartar</button></div>`:""}
+  ${c.status==="capturando"?`<div class="row" style="margin-top:4px"><button class="btn alt" data-stop="${esc(c.id)}">Parar e analisar agora</button><button class="btn alt" data-cancel="${esc(c.id)}">Cancelar sem analisar</button>${window.ouvindo===c.id?`<button class="btn alt" data-mute="1">Parar de ouvir</button>`:`<button class="btn" data-ouvir="${esc(c.id)}">🎧 Ouvir a narração</button>`}</div>`:""}
   ${c.status==="pronto"&&c.job?`<div><button class="linkbtn" data-job="${esc(c.job)}">Ver análise</button></div>`:""}`;
 }
 $("capturas").onclick=async e=>{
-  const st=e.target.dataset.stop,jb=e.target.dataset.job,ou=e.target.dataset.ouvir;
+  const st=e.target.dataset.stop,jb=e.target.dataset.job,ou=e.target.dataset.ouvir,ca=e.target.dataset.cancel,co=e.target.dataset.cont;
+  if(ca){if(e.target.dataset.armed!=="1"){e.target.dataset.armed="1";e.target.textContent="Confirmar? (perde o que foi capturado)";return}
+    e.target.disabled=true;const r=await (await fetch("/api/live/"+ca+"/cancelar",{method:"POST"})).json();renderCap(r);if(r.status==="cancelada"){const b=document.getElementById("cap_"+ca);b&&setTimeout(()=>b.remove(),2500)}return}
+  if(co){e.target.disabled=true;const r=await (await fetch("/api/live/"+co+"/continuar",{method:"POST"})).json();renderCap(r);trackLive(co);return}
   if(ou){if(!window.ouvirLive)return $("ouvir").textContent="O módulo de áudio ainda está carregando. Tente de novo em alguns segundos.";window.ouvirLive(ou)}
   if(e.target.dataset.mute&&window.pararOuvir)window.pararOuvir();
   if(st){e.target.disabled=true;await fetch("/api/live/"+st+"/parar",{method:"POST"})}
@@ -373,11 +383,17 @@ function show(c){
   renderCanal(c.canal);
   $("bigr").innerHTML=(c.bigramas||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhuma expressão repetida.</span>';
   $("nomes").innerHTML=(c.nomes||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhum nome detectado.</span>';
-  $("sinais").innerHTML=(c.sinais||[]).map(x=>`<article class="sig"><h3>${esc(x.nome)}<span class="big">${br(x.pct)}%</span></h3><div class="meta" style="font:12px var(--mono);color:var(--muted)">${n(x.n)} ${chat?"mensagens":"comentários · "+n(x.likes)+" likes somados"}</div>${x.exemplos.slice(0,3).map(t=>`<p class="quote">${esc(t.texto)}${chat?"":` <b>· ${n(t.likes)} ❤</b>`}</p>`).join("")}</article>`).join("");
+  const vidS=v.id&&v.id!=="demo"?v.id:null;
+  const msgSig=t=>`<div class="smsg">${t.t!=null?(vidS?`<a class="tlink" href="https://youtu.be/${vidS}?t=${Math.max(0,t.t-15)}" target="_blank" rel="noopener" title="Abrir a gravação neste momento">▶ ${fC(t.t)}</a>`:`<span class="tlink">${fC(t.t)}</span>`):`<span class="tlink sem">sem horário</span>`}<span>${esc(t.texto)}${chat||!t.likes?"":` <b>· ${n(t.likes)} ❤</b>`}</span></div>`;
+  $("sinais").innerHTML=(c.sinais||[]).map((x,i)=>`<article class="sig"><h3>${esc(x.nome)}<span class="big">${br(x.pct)}%</span></h3><div class="meta" style="font:12px var(--mono);color:var(--muted)">${n(x.n)} ${chat?"mensagens":"comentários · "+n(x.likes)+" likes somados"}</div>
+    ${x.exemplos.slice(0,3).map(msgSig).join("")}
+    ${x.exemplos.length>3?`<button class="btn alt mais" type="button" data-sig="${i}">Ver todas (${n(x.exemplos.length)}${x.n>x.exemplos.length?" de "+n(x.n):""}) ▾</button><div class="todas" id="sigAll${i}" hidden>${x.exemplos.slice(3).map(msgSig).join("")}</div>`:""}</article>`).join("");
+  $("sinais").onclick=e=>{const b=e.target.closest("[data-sig]");if(!b)return;const d=$("sigAll"+b.dataset.sig);d.hidden=!d.hidden;b.textContent=b.textContent.replace(d.hidden?"▴":"▾",d.hidden?"▾":"▴").replace(d.hidden?"Fechar":"Ver todas",d.hidden?"Ver todas":"Fechar")};
+  $("sinaisInfo").textContent=chat?"O horário ao lado de cada mensagem é o momento da live em que ela foi escrita. Clique ▶ para abrir a gravação uns segundos antes.":"O horário é o minuto do vídeo que o comentário cita (quando cita). Clique ▶ para abrir o vídeo nesse ponto.";
   const rt=c.ritmo;$("ritmo").innerHTML=rt?`<h3 class="sub">Ritmo da conversa</h3><p class="hint" style="margin-top:2px">Quando chegaram os ${n(rt.n)} comentários lidos, contando a partir da publicação do vídeo.</p><div class="bars">${[["1ª hora",rt.h1],["6 horas",rt.h6],["24 horas",rt.h24],["7 dias",rt.d7]].map(([l,v])=>`<div class="bar"><span>até ${l}</span><span class="tr"><i style="width:${v}%"></i></span><b>${br(v)}%</b></div>`).join("")}</div><p class="hint">Metade da conversa chegou em ${br(rt.metade_h)} h. Quanto mais cedo, mais rápido o corte precisa sair.</p>`:"";
   $("convbox").innerHTML=(c.conversas||[]).length?`<h3 style="font-size:18px;margin-top:18px">Comentários que geraram mais conversa</h3>${c.conversas.map(t=>`<p class="quote" style="margin:8px 0">${esc(t.texto)} <b>· ${n(t.respostas)} respostas</b></p>`).join("")}`:"";
   const L=44,W=1000,H=260,B=26,T=14,N=c.linha.length,off=c.offset||0,yMax=Math.max(Math.ceil(Math.max(...c.linha,1)/20)*20,20),bw=(W-L-8)/N,pk=new Set(c.momentos.map(m=>(m.inicio-(c.offset||0))/c.passo));
-  const ft=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`};
+  const ft=fC;
   let s="";for(let k=0;k<=4;k++){const val=Math.round(yMax*k/4),y=H-B-(H-B-T)*k/4;s+=`<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${val}</text>`}
   c.linha.forEach((val,i)=>{const h=(H-B-T)*val/yMax;s+=`<rect x="${L+i*bw}" y="${H-B-h}" width="${Math.max(bw-.6,.6)}" height="${h}" fill="${pk.has(i)?"var(--hot)":"var(--deep)"}" opacity="${pk.has(i)?1:.55}"><title>${ft(off+i*c.passo)}: ${val} comentários</title></rect>`});
   const tick=Math.max(1,Math.ceil(N/10));for(let i=0;i<N;i+=tick)s+=`<text x="${L+i*bw}" y="${H-8}">${ft(off+i*c.passo)}</text>`;
@@ -430,19 +446,21 @@ function renderTempo(c){
   const ms=c.momentos||[],chat=c.fonte==="chat",v=c.video||{};
   if(!ms.length){$("tempo").innerHTML="";return}
   const dur=Math.max(v.duracao||0,(c.offset||0)+c.linha.length*c.passo,...ms.map(m=>m.inicio+60));
-  const ft=s=>{s=Math.max(0,Math.round(s));return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`};
-  const W=1000,L=30,R=30,Y=80,X=t=>L+(W-L-R)*t/dur;
-  const passo=[60,300,600,900,1800,3600].find(p=>dur/p<=10)||7200;
-  let s=`<rect x="${L}" y="${Y-6}" width="${W-L-R}" height="12" fill="var(--line)"/>`;
-  if(chat&&c.offset>0)s+=`<rect x="${X(c.offset)}" y="${Y-6}" width="${X(c.offset+c.linha.length*c.passo)-X(c.offset)}" height="12" fill="var(--deep)" opacity=".35"><title>trecho em que o chat foi capturado</title></rect>`;
-  for(let t=0;t<=dur-passo/3;t+=passo)s+=`<line x1="${X(t)}" x2="${X(t)}" y1="${Y+8}" y2="${Y+14}" stroke="var(--muted)"/><text x="${X(t)}" y="${Y+30}" text-anchor="middle" style="font-size:13px">${ft(t)}</text>`;
-  s+=`<text x="${X(dur)}" y="${Y+30}" text-anchor="end" style="font-size:13px;font-weight:700">${ft(dur)}</text>`;
-  ms.forEach((m,i)=>{const x=X(m.inicio),alto=i%2===1,ly=alto?Y-52:Y-30;
-    s+=`<g class="mk" data-m="${i}"><line x1="${x}" x2="${x}" y1="${ly+4}" y2="${Y-8}" stroke="var(--hot)" stroke-width="2"/><circle cx="${x}" cy="${Y}" r="10" fill="var(--hot)"/><text x="${x}" y="${Y+4}" text-anchor="middle" style="fill:#fff;font:700 10px var(--mono)">${i+1}</text>
-    <text x="${x}" y="${ly}" text-anchor="middle" style="fill:var(--hot);font:700 14px var(--mono)">${ft(m.inicio)}</text><title>${esc(m.id)} · ${ft(m.inicio)} · clique para ver</title></g>`});
+  const ft=fC,cap0=chat?(c.offset||0):0,cap1=chat?cap0+c.linha.length*c.passo:dur;
+  const j=janela(Math.min(cap0,...ms.map(m=>m.inicio)),Math.max(cap1,...ms.map(m=>m.inicio+60)),dur);
+  const W=1000,L=30,R=30,Y=100,X=t=>L+(W-L-R)*(t-j.a)/(j.b-j.a);
+  let s=`<rect x="${L}" y="${Y-6}" width="${W-L-R}" height="12" rx="6" fill="var(--line)"/>`;
+  if(chat)s+=`<rect x="${X(Math.max(cap0,j.a))}" y="${Y-6}" width="${Math.max(X(Math.min(cap1,j.b))-X(Math.max(cap0,j.a)),4)}" height="12" rx="6" fill="var(--deep)" opacity=".4"><title>trecho em que o chat foi capturado</title></rect>`;
+  s+=eixoX(j,X,Y+34);
+  const niveis=[Y-28,Y-50,Y-72],ult=[-999,-999,-999];
+  ms.map((m,i)=>({m,i,x:X(m.inicio)})).sort((a,b)=>a.x-b.x).forEach(({m,i,x})=>{
+    let k=niveis.findIndex((_,q)=>x-ult[q]>78);if(k<0)k=0;ult[k]=x;const ly=niveis[k];
+    s+=`<g class="mk" data-m="${i}"><line x1="${x}" x2="${x}" y1="${ly+4}" y2="${Y-10}" stroke="var(--hot)" stroke-width="2"/><circle cx="${x}" cy="${Y}" r="11" fill="var(--hot)"/><text x="${x}" y="${Y+4}" text-anchor="middle" style="fill:#fff;font:700 11px var(--mono)">${i+1}</text>
+    <text x="${x}" y="${ly}" text-anchor="${x>930?"end":x<70?"start":"middle"}" style="fill:var(--hot);font:700 14px var(--mono)">${ft(m.inicio)}</text><title>${esc(m.id)} · ${ft(m.inicio)} · clique para ver</title></g>`});
   $("tempo").innerHTML=`<div class="tl" id="tl"><h3 style="font-size:20px">Linha do tempo ${chat?"da live":"do vídeo"} · ${ft(dur)} de duração</h3>
-    <p class="hint" style="margin:2px 0 6px">Os ${ms.length} picos no horário ${chat?"da gravação da live":"do vídeo"}. Clique num número para ver o que foi escrito naquele momento.${chat&&c.offset>0?" A faixa escura é o trecho em que o chat foi capturado.":""}</p>
-    <svg viewBox="0 0 1000 120" role="img" aria-label="Linha do tempo com os picos">${s}</svg>
+    <p class="hint" style="margin:2px 0 6px">Os ${ms.length} picos no horário ${chat?"da gravação da live":"do vídeo"}. Clique num número para ver o que foi escrito naquele momento.${chat&&!j.zoom&&c.offset>0?" A faixa escura é o trecho em que o chat foi capturado.":""}</p>
+    ${faixaLive(j,"chat capturado")}
+    <svg viewBox="0 0 1000 140" role="img" aria-label="Linha do tempo com os picos" style="margin-top:6px">${s}</svg>
     <div class="row" style="flex-wrap:wrap;gap:6px">${ms.map((m,i)=>`<button class="btn alt" style="padding:6px 10px;font-size:14px" data-m="${i}">${i+1} · ${ft(m.inicio)}</button>`).join("")}</div>
     <div id="tlInfo"></div></div>`;
   const abrir=i=>{const m=ms[i],vid=v.id&&v.id!=="demo"?v.id:null;
@@ -460,25 +478,54 @@ function renderTempo(c){
   $("statPk").onclick=()=>{$("tl").scrollIntoView({behavior:"smooth",block:"start"});abrir(0)};
 }
 const fT=s=>{s=Math.max(0,Math.round(s));return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`:`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`};
+const fC=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60,mm=String(m).padStart(2,"0");
+  return h?(ss?`${h}h${mm}min${String(ss).padStart(2,"0")}s`:`${h}h${mm}`):(ss?`${m}min${String(ss).padStart(2,"0")}s`:`${m}min`)};
+// Janela do gráfico: se só um pedaço da live tem dados, amplia esse pedaço (e mostra a live inteira numa faixa em cima)
+function janela(ini,fim,dur){
+  ini=Math.max(0,ini);fim=Math.max(fim,ini+60);dur=Math.max(dur,fim);
+  if(fim-ini>=0.7*dur)return {a:0,b:dur,zoom:false,dur,ini,fim};
+  const pad=Math.max(30,(fim-ini)*0.03);
+  return {a:Math.max(0,ini-pad),b:Math.min(dur,fim+pad),zoom:true,dur,ini,fim};
+}
+const passoT=len=>[30,60,120,300,600,900,1800,3600].find(p=>len/p<=8)||7200;
+function eixoX(j,X,y){
+  const p=passoT(j.b-j.a);let s="";
+  for(let t=Math.ceil(j.a/p)*p;t<=j.b-p*0.35;t+=p)s+=`<line x1="${X(t)}" x2="${X(t)}" y1="${y-16}" y2="${y-10}" stroke="var(--muted)"/><text x="${X(t)}" y="${y}" text-anchor="middle" style="font-size:13px">${fC(t)}</text>`;
+  return s+`<text x="${X(j.b)}" y="${y}" text-anchor="end" style="font-size:13px;font-weight:700">${fC(j.b)}</text>`;
+}
+function faixaLive(j,oque){
+  if(!j.zoom)return "";
+  const W=1000,L=30,R=30,X=t=>L+(W-L-R)*t/j.dur,x1=X(j.ini),x2=Math.max(X(j.fim),x1+4);
+  return `<div class="faixa"><svg viewBox="0 0 1000 54" role="img" aria-label="Onde fica o trecho na live inteira">
+    <rect x="${L}" y="22" width="${W-L-R}" height="10" fill="var(--line)"/>
+    <rect x="${x1}" y="16" width="${x2-x1}" height="22" fill="var(--accent)"/>
+    <text x="${L}" y="50" style="font-size:12px">0min (início da live)</text><text x="${W-R}" y="50" text-anchor="end" style="font-size:12px;font-weight:700">${fC(j.dur)} (fim)</text>
+    <text x="${(x1+x2)/2}" y="11" text-anchor="${(x1+x2)/2>850?"end":(x1+x2)/2<150?"start":"middle"}" style="font:700 12px var(--mono);fill:var(--ink)">${oque}: ${fC(j.ini)} – ${fC(j.fim)}</text></svg>
+    <p class="hint" style="margin:0">A live tem ${fH(j.dur)}. O gráfico abaixo mostra <b>só o trecho amarelo, ampliado</b>; os horários continuam sendo os da live.</p></div>`;
+}
 const fH=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?`${h} h `:"")+(m?`${m} min`:"")||`${s} s`};
 function durLive(c){const v=c.video||{};return Math.max(v.duracao||0,(c.offset||0)+(c.linha||[]).length*(c.passo||60),...(c.serie||[]).map(p=>p.t),60)}
 function detCurtidas(c){
   const a=c.audiencia||{},serie=a.curtidas_serie||[],top=a.curtidas_top||[];
   if(!serie.length)return `<div class="det"><p class="hint">Ainda não dá para mostrar: o site mede as curtidas a cada 1 minuto e precisa de pelo menos 2 medições. Deixe a captura rodando mais tempo.</p></div>`;
-  const dur=durLive(c),W=1000,H=230,L=60,R=20,B=28,T=30,X=t=>L+(W-L-R)*t/dur,vMax=Math.max(...serie.map(g=>g.por_min),1)*1.15,Y=v=>H-B-(H-B-T)*v/vMax;
+  const dur=durLive(c),j=janela(serie[0].de,serie[serie.length-1].ate,dur);
+  const W=1000,H=280,L=58,R=18,B=34,T=44,X=t=>L+(W-L-R)*(t-j.a)/(j.b-j.a),vMax=Math.max(...serie.map(g=>g.por_min),1)*1.12,Y=v=>H-B-(H-B-T)*v/vMax;
   const rank=new Map(top.map((g,i)=>[g.de,i+1]));
-  const passo=[300,600,900,1800,3600].find(p=>dur/p<=10)||7200;
-  let s="";for(let k=0;k<=3;k++){const v=vMax*k/3;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(Math.round(v))}</text>`}
-  serie.forEach(g=>{const r=rank.get(g.de),x=X(g.de),w=Math.max(X(g.ate)-x-.5,1.5);
-    s+=`<rect x="${x}" y="${Y(g.por_min)}" width="${w}" height="${H-B-Y(g.por_min)}" fill="${r?"var(--accent)":"var(--deep)"}" opacity="${r?1:.35}"><title>${fT(g.de)}–${fT(g.ate)}: ${n(g.por_min)} curtidas por minuto</title></rect>`;
-    if(r)s+=`<text x="${x+w/2}" y="${Y(g.por_min)-6}" text-anchor="middle" style="font:700 12px var(--mono);fill:var(--ink)">${r}</text>`});
-  for(let t=0;t<=dur-passo/3;t+=passo)s+=`<text x="${X(t)}" y="${H-8}" text-anchor="middle">${fT(t)}</text>`;
-  s+=`<text x="${X(dur)}" y="${H-8}" text-anchor="end" style="font-weight:700">${fT(dur)}</text>`;
+  let s=`<text x="${L}" y="14" style="font-size:12px;fill:var(--muted)">curtidas por minuto</text>`;
+  for(let k=0;k<=3;k++){const v=vMax*k/3;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(Math.round(v))}</text>`}
+  const marc=[];
+  serie.forEach(g=>{const r=rank.get(g.de),x=X(g.de),w=Math.max(X(g.ate)-x-1.5,1.5);
+    s+=`<rect x="${x}" y="${Y(g.por_min)}" width="${w}" height="${H-B-Y(g.por_min)}" rx="2" fill="${r?"var(--accent)":"var(--deep)"}" opacity="${r?1:.3}"><title>${fC(g.de)}–${fC(g.ate)}: ${n(g.por_min)} curtidas por minuto</title></rect>`;
+    if(r)marc.push({x:x+w/2,y:Y(g.por_min),r})});
+  marc.sort((a,b)=>a.x-b.x).forEach((m,i,arr)=>{const perto=i>0&&m.x-arr[i-1].x<22&&!arr[i-1].alto;m.alto=perto;const cy=m.y-12-(perto?20:0);
+    s+=`<line x1="${m.x}" x2="${m.x}" y1="${cy+9}" y2="${m.y}" stroke="var(--ink)" stroke-width="1"/><circle cx="${m.x}" cy="${cy}" r="9.5" fill="var(--ink)"/><text x="${m.x}" y="${cy+4}" text-anchor="middle" style="font:700 11px var(--mono);fill:var(--bg)">${m.r}</text>`});
+  s+=eixoX(j,X,H-6);
   const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t-30)}" target="_blank" rel="noopener">assistir</a>`:"";
-  return `<div class="det"><h3 style="font-size:18px">Os ${top.length} momentos com mais curtidas · live de ${fH(dur)}</h3>
-   <p class="hint" style="margin:2px 0 6px">Cada barra é 1 minuto da gravação; a altura é quantas curtidas a live ganhou naquele minuto. Em amarelo, numerados, os ${top.length} maiores.</p>
-   <div class="chartbox"><svg viewBox="0 0 1000 230" role="img" aria-label="Curtidas por minuto ao longo da live">${s}</svg></div>
-   <ol class="top10">${top.map(g=>`<li><b>aos ${esc(g.rotulo_meio||fT((g.de+g.ate)/2))}</b> <span class="hint" style="margin:0">(entre ${fT(g.de)} e ${fT(g.ate)})</span> · <b>+${n(g.ganho)}</b> curtidas, ${n(g.por_min)} por minuto${lk(g.de)}</li>`).join("")}</ol>
+  return `<div class="det"><h3 style="font-size:18px">Os ${top.length} momentos com mais curtidas</h3>
+   ${faixaLive(j,"curtidas medidas")}
+   <p class="hint" style="margin:8px 0 6px">Cada barra é 1 minuto; a altura é quantas curtidas a live ganhou naquele minuto. As amarelas, com número, são as ${top.length} maiores (1 = a maior).</p>
+   <div class="chartbox"><svg viewBox="0 0 1000 280" role="img" aria-label="Curtidas por minuto ao longo da live">${s}</svg></div>
+   <ol class="top10">${top.map(g=>`<li><b>aos ${fC(g.meio!=null?g.meio:(g.de+g.ate)/2)}</b> <span class="hint" style="margin:0">(entre ${fC(g.de)} e ${fC(g.ate)})</span> · <b>+${n(g.ganho)}</b> curtidas, ${n(g.por_min)} por minuto${lk(g.de)}</li>`).join("")}</ol>
    <p class="hint">O YouTube não diz em que segundo cada curtida foi dada: o site anota o total a cada 1 minuto e vê onde ele subiu mais rápido. A precisão é de cerca de 1 minuto.</p></div>`;
 }
 function detMomentos(c){
@@ -509,13 +556,21 @@ function renderPV(c){
     $("pvInfo").innerHTML=`<div class="tlbox"><h3>${fT((c.offset||0)+i*c.passo)} · ${n(c.linha[i])} mensagens</h3>${tx.map(t=>`<p class="quote" style="margin:5px 0">${esc(t)}</p>`).join("")||'<p class="hint">Sem mensagens guardadas.</p>'}</div>`;
     $("pvInfo").scrollIntoView({block:"nearest",behavior:"smooth"})};
 }
+function detCurtidasLista(c){
+  const q=(c.audiencia||{}).curtidas_top||[];
+  if(!q.length)return "";
+  const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t-30)}" target="_blank" rel="noopener">assistir</a>`:"";
+  return `<details class="abre" style="margin-top:12px"><summary><h3 class="sub" style="margin:0"><span class="seta">▸</span> ${q.length} momentos com MAIS curtidas <span class="hint" style="font-size:13px;color:var(--hot)">clique para abrir</span></h3></summary>
+   <div class="det"><p class="hint" style="margin:0 0 6px">Curtidas medidas a cada 1 minuto. O gráfico completo está em "Curtidas", na nota acima.</p>
+   <ol class="top10">${q.map(x=>`<li><b>${fC(x.de)} – ${fC(x.ate)}</b> · <b style="color:#1d7a46">+${n(x.ganho)}</b> curtidas (${n(x.por_min)} por minuto)${lk(x.de)}</li>`).join("")}</ol></div></details>`;
+}
 function detSaidas(c){
   const q=(c.audiencia||{}).saidas_top||[];
   if(!q.length)return "";
   const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t)}" target="_blank" rel="noopener">assistir</a>`:"";
-  return `<details class="abre" style="margin-top:12px"><summary><h3 class="sub" style="margin:0"><span class="seta">▸</span> 10 momentos em que mais gente SAIU da live <span class="hint" style="font-size:13px;color:var(--hot)">clique para abrir</span></h3></summary>
+  return `<details class="abre" style="margin-top:12px"><summary><h3 class="sub" style="margin:0"><span class="seta">▸</span> ${q.length} momentos em que mais gente SAIU da live <span class="hint" style="font-size:13px;color:var(--hot)">clique para abrir</span></h3></summary>
    <div class="det"><p class="hint" style="margin:0 0 6px">Quedas de espectadores medidas a cada 1 minuto. Vale olhar o que estava passando: intervalo, jogo parado, propaganda...</p>
-   <ol class="top10">${q.map(x=>`<li><b>${esc(x.rotulo)}</b> · <b style="color:var(--hot)">−${n(x.saiu)}</b> pessoas (${br(x.pct)}%): de ${n(x.antes)} para ${n(x.depois)}${lk(x.de)}</li>`).join("")}</ol></div></details>`;
+   <ol class="top10">${q.map(x=>`<li><b>${fC(x.de)} – ${fC(x.ate)}</b> · <b style="color:var(--hot)">−${n(x.saiu)}</b> pessoas (${br(x.pct)}%): de ${n(x.antes)} para ${n(x.depois)}${lk(x.de)}</li>`).join("")}</ol></div></details>`;
 }
 function renderResumo(c){
   const nt=c.nota,chat=c.fonte==="chat";
@@ -529,16 +584,16 @@ function renderResumo(c){
   if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat?'<p class="hint">Sem dados de audiência (o YouTube não mostrou espectadores desta live).</p>':"";return}
   let svg="";
   if(sr.length>1){
-    const W=1000,H=200,L=60,B=24,T=10,tMax=Math.max(...sr.map(p=>p.t),1),vMax=Math.max(...sr.map(p=>p.espectadores))*1.1;
-    const X=t=>L+(W-L-45)*t/tMax,Y=v=>H-B-(H-B-T)*v/vMax;
-    const ft=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}`:`${Math.floor(s/60)} min`};
-    for(let k=0;k<=3;k++){const v=vMax*k/3;svg+=`<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(Math.round(v/1000))} mil</text>`}
-    (a.curtidas_top||[]).slice(0,3).forEach(g=>{svg+=`<rect x="${X(g.de)}" y="${T}" width="${Math.max(X(g.ate)-X(g.de),2)}" height="${H-B-T}" fill="var(--accent)" opacity=".25"><title>${g.rotulo}: +${n(g.ganho)} curtidas</title></rect>`});
-    svg+=`<polyline fill="none" stroke="var(--deep)" stroke-width="2.5" points="${sr.map(p=>`${X(p.t)},${Y(p.espectadores)}`).join(" ")}"/>`;
-    if(a.pico)svg+=`<circle cx="${X(a.pico.t)}" cy="${Y(a.pico.espectadores)}" r="5" fill="var(--hot)"/><text x="${X(a.pico.t)}" y="${Y(a.pico.espectadores)-9}" text-anchor="${X(a.pico.t)>900?"end":"middle"}" style="fill:var(--hot);font-weight:700">pico</text>`;
-    if(a.menor)svg+=`<circle cx="${X(a.menor.t)}" cy="${Y(a.menor.espectadores)}" r="5" fill="var(--muted)"/>`;
-    for(let k=0;k<=5;k++){const t=tMax*k/5;svg+=`<text x="${X(t)}" y="${H-6}" text-anchor="middle">${ft(t)}</text>`}
-    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3><div class="chartbox"><svg viewBox="0 0 1000 200" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 1 min). Faixas amarelas: os trechos que mais ganharam curtidas.</p>`;
+    const jA=janela(sr[0].t,sr[sr.length-1].t,durLive(c));
+    const W=1000,H=230,L=64,R=18,B=34,T=24,vMax=Math.max(...sr.map(p=>p.espectadores))*1.12;
+    const X=t=>L+(W-L-R)*(t-jA.a)/(jA.b-jA.a),Y=v=>H-B-(H-B-T)*v/vMax;
+    for(let k=0;k<=3;k++){const v=vMax*k/3;svg+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v>=1000?n(Math.round(v/1000))+" mil":n(Math.round(v))}</text>`}
+    (a.curtidas_top||[]).slice(0,3).forEach(g=>{svg+=`<rect x="${X(g.de)}" y="${T}" width="${Math.max(X(g.ate)-X(g.de),3)}" height="${H-B-T}" fill="var(--accent)" opacity=".3"><title>${g.rotulo}: +${n(g.ganho)} curtidas</title></rect>`});
+    svg+=`<polyline fill="none" stroke="var(--deep)" stroke-width="2.5" stroke-linejoin="round" points="${sr.map(p=>`${X(p.t)},${Y(p.espectadores)}`).join(" ")}"/>`;
+    if(a.pico){const x=X(a.pico.t);svg+=`<circle cx="${x}" cy="${Y(a.pico.espectadores)}" r="5.5" fill="var(--hot)"/><text x="${x}" y="${Y(a.pico.espectadores)-10}" text-anchor="${x>880?"end":x<120?"start":"middle"}" style="fill:var(--hot);font-weight:700;font-size:13px">pico ${n(a.pico.espectadores)} · ${fC(a.pico.t)}</text>`}
+    if(a.menor){const x=X(a.menor.t);svg+=`<circle cx="${x}" cy="${Y(a.menor.espectadores)}" r="5" fill="var(--muted)"/><text x="${x}" y="${Y(a.menor.espectadores)+18}" text-anchor="${x>880?"end":x<120?"start":"middle"}" style="fill:var(--muted);font-weight:700;font-size:12px">menor ${n(a.menor.espectadores)} · ${fC(a.menor.t)}</text>`}
+    svg+=eixoX(jA,X,H-6);
+    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3>${faixaLive(jA,"audiência medida")}<div class="chartbox"><svg viewBox="0 0 1000 230" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 1 min). Faixas amarelas: os trechos que mais ganharam curtidas.</p>`;
   }
   const ct=a.curtidas_top||[];
   $("audBox").innerHTML=`<div class="audcards">
@@ -546,7 +601,7 @@ function renderResumo(c){
     <div class="stat"><b>${a.menor?n(a.menor.espectadores):"–"}</b><span>menor audiência${a.menor?" · aos "+esc(a.menor.rotulo):""}</span></div>
     <div class="stat"><b>${a.media?n(a.media):"–"}</b><span>média de espectadores</span></div>
     <div class="stat"><b>${a.curtidas_ganhas!=null?"+"+n(a.curtidas_ganhas):"–"}</b><span>curtidas durante a captura</span></div></div>
-    ${ct.length?`<h3 class="sub">Momentos com mais curtidas <span class="hint" style="font-size:13px">(os 10 estão em "Curtidas", na nota acima)</span></h3>${ct.slice(0,3).map((g,i)=>`<p class="narr"><b>${i+1}º · ${esc(g.rotulo)}</b> +${n(g.ganho)} curtidas (${n(g.por_min)} por minuto)</p>`).join("")}`:""}
+    ${detCurtidasLista(c)}
     ${detSaidas(c)}
     ${svg}`;
 }
