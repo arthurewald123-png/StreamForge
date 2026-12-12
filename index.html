@@ -146,6 +146,15 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
 .sig .mais{padding:6px 10px;font-size:13px;margin-top:6px}.sig .todas{max-height:420px;overflow:auto;border-top:1px solid var(--line);margin-top:6px}
 .regua{display:flex;justify-content:space-between;width:150px;margin-top:8px;border-top:3px solid;border-image:linear-gradient(90deg,var(--hot),#b37400,#1d7a46) 1;font:600 11px var(--mono);color:var(--muted);padding-top:2px}
 .fora{font-size:13px;border:1px dashed var(--line);padding:8px 12px;margin-top:8px;color:var(--muted)}.fora ul{margin:4px 0 0;padding-left:18px}.fora b{color:var(--ink)}
+.modo-chat{border-left:5px solid;padding:6px 12px;margin:4px 0 10px;background:var(--bg)}
+.janela{position:fixed;inset:0;background:rgba(10,18,24,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+.janela[hidden]{display:none}.jbox{background:var(--panel,#fff);border:2px solid var(--ink);max-width:900px;width:100%;padding:18px 20px;max-height:calc(100vh - 80px);overflow:auto}
+.jtop{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:-18px;background:var(--panel,#fff);padding:4px 0 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.jtop h3{font-size:22px}
+.lista-j{list-style:none;padding:0;margin:0;counter-reset:lj}.lista-j li{display:grid;grid-template-columns:120px 1fr 100px;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lj-t{font:700 13px var(--mono);color:var(--hot)}.lj-a{text-align:right;white-space:nowrap}.lj-a a{font-weight:700}
+@media (max-width:640px){.lista-j li{grid-template-columns:1fr auto}.lj-x{grid-column:1/-1;order:3}}
+.vermais{margin-top:6px;font-weight:700;color:var(--hot);text-align:left}
 </style>
 </head>
 <body>
@@ -222,6 +231,7 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
   </div>
   <div id="tempo"></div>
   <div id="pv"></div>
+  <div id="comBox"></div>
   <p class="hint">A API pública do YouTube não mostra taxa de clique, retenção nem compartilhamentos. Esses dados só o dono do canal vê no YouTube Studio.</p>
   <div id="canal"></div>
 </section>
@@ -340,7 +350,7 @@ function renderCap(c){
   <div class="status ${c.status==="erro"?"err":""}">${vivo?'<span class="spin"></span>':""}${esc(c.etapa||"")}</div>
   ${c.inicio_live&&c.status==="capturando"?(()=>{const ag=Date.now()/1000,noAr=ag-c.inicio_live,capIni=Math.max(0,c.criado_em-c.inicio_live),hi=new Date(c.inicio_live*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
     return `<div class="relogio">⏱ Live no ar há <b>${fT(noAr)}</b> (começou às ${hi})${capIni>60?` · a captura começou aos <b>${fT(capIni)}</b> da live`:""}<br><span class="hint" style="margin:0">Todos os horários do site seguem o relógio da live, igual à gravação que fica no canal.</span></div>`})():""}
-  <div class="capstats"><span><b>${n(c.n||0)}</b> mensagens</span><span><b>${n(c.minutos||0)}</b> minutos</span><span><b>${n(c.unidades||0)}</b> de ${n(c.orcamento||0)} unidades de cota</span>${c.espectadores?`<span><b>${n(c.espectadores)}</b> assistindo agora</span>`:""}</div>
+  <div class="capstats"><span><b>${n(c.n||0)}</b> mensagens</span><span><b>${n(c.minutos||0)}</b> minutos</span><span><b>${n(c.unidades||0)}</b> de ${n(c.orcamento||0)} unidades de cota</span>${c.pessoas?`<span><b>${n(c.pessoas)}</b> pessoas diferentes</span>`:""}${c.modo_membros?`<span style="color:var(--hot);font-weight:700">🔒 chat só para membros agora</span>`:""}${c.espectadores?`<span><b>${n(c.espectadores)}</b> assistindo agora</span>`:""}</div>
   ${vals.length?`<div class="spark" title="mensagens por minuto">${vals.map(v=>`<i style="height:${Math.max(2,v/mx*100)}%"></i>`).join("")}</div><span class="hint" style="margin:0">mensagens por minuto${N>120?" (últimos 120 minutos)":""}</span>`:""}
   ${(c.ultimas||[]).length&&c.status==="capturando"?`<div>${c.ultimas.map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</div>`:""}
   ${(c.narracao_ultimas||[]).length?`<div><b style="font-size:14px">O que está rolando (narração transcrita · ${n(c.n_narracao)} trechos)</b>${c.narracao_ultimas.slice().reverse().map(x=>`<p class="narr"><b>${esc(x.rotulo)}</b> ${(x.eventos||[]).map(e=>`<span class="ev">${esc(e)}</span>`).join("")}${esc(x.texto)}</p>`).join("")}</div>`:""}
@@ -384,17 +394,20 @@ function show(c){
   if($("refazerAqui"))$("refazerAqui").onclick=()=>{modo("com");$("link").value=c.link;$("titulo").value="";window.scrollTo({top:0,behavior:"smooth"});start(c.link)};
   renderResumo(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
   renderPauta(c);
-  renderTempo(c);renderPV(c);
+  renderTempo(c);renderPV(c);renderComunidade(c);
   renderCanal(c.canal);
   $("bigr").innerHTML=(c.bigramas||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhuma expressão repetida.</span>';
   $("nomes").innerHTML=(c.nomes||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhum nome detectado.</span>';
   const vidS=v.id&&v.id!=="demo"?v.id:null;
-  const msgSig=t=>`<div class="smsg">${t.t!=null?(vidS?`<a class="tlink" href="https://youtu.be/${vidS}?t=${Math.max(0,t.t-15)}" target="_blank" rel="noopener" title="Abrir a gravação neste momento">▶ ${fC(t.t)}</a>`:`<span class="tlink">${fC(t.t)}</span>`):`<span class="tlink sem">sem horário</span>`}<span>${esc(t.texto)}${chat||!t.likes?"":` <b>· ${n(t.likes)} ❤</b>`}</span></div>`;
   $("sinais").innerHTML=(c.sinais||[]).map((x,i)=>`<article class="sig"><h3>${esc(x.nome)}<span class="big">${br(x.pct)}%</span></h3><div class="meta" style="font:12px var(--mono);color:var(--muted)">${n(x.n)} ${chat?"mensagens":"comentários · "+n(x.likes)+" likes somados"}</div>
-    ${x.exemplos.slice(0,3).map(msgSig).join("")}
-    ${x.exemplos.length>3?`<button class="btn alt mais" type="button" data-sig="${i}">Ver todas (${n(x.exemplos.length)}${x.n>x.exemplos.length?" de "+n(x.n):""}) ▾</button><div class="todas" id="sigAll${i}" hidden>${x.exemplos.slice(3).map(msgSig).join("")}</div>`:""}</article>`).join("");
-  $("sinais").onclick=e=>{const b=e.target.closest("[data-sig]");if(!b)return;const d=$("sigAll"+b.dataset.sig);d.hidden=!d.hidden;b.textContent=b.textContent.replace(d.hidden?"▴":"▾",d.hidden?"▾":"▴").replace(d.hidden?"Fechar":"Ver todas",d.hidden?"Ver todas":"Fechar")};
-  $("sinaisInfo").textContent=chat?"O horário ao lado de cada mensagem é o momento da live em que ela foi escrita. Clique ▶ para abrir a gravação uns segundos antes.":"O horário é o minuto do vídeo que o comentário cita (quando cita). Clique ▶ para abrir o vídeo nesse ponto.";
+    ${x.exemplos.slice(0,2).map(t=>`<p class="quote">${esc(t.texto)}</p>`).join("")}
+    ${x.exemplos.length?`<button class="linkbtn vermais" type="button" data-sig="${i}">Ver mais ▸ <span class="hint" style="margin:0">(${n(x.exemplos.length)} com o momento no vídeo)</span></button>`:""}</article>`).join("");
+  $("sinais").onclick=e=>{const b=e.target.closest("[data-sig]");if(!b)return;const x=c.sinais[+b.dataset.sig];
+    abrirJanela(`${esc(x.nome)} · ${n(x.n)} ${chat?"mensagens":"comentários"}`,
+      `<p class="hint" style="margin:0 0 10px">${chat?"Horário = momento da live em que a mensagem foi escrita.":"Horário = minuto do vídeo que o comentário cita."} Clique em <b>assistir</b> para abrir a gravação nesse ponto (uns segundos antes).${x.n>x.exemplos.length?` Mostrando ${n(x.exemplos.length)} mensagens diferentes de ${n(x.n)}.`:""}</p>
+      <ol class="lista-j">${x.exemplos.map(t=>`<li><span class="lj-t">${t.t!=null?(t.aprox?"~":"")+fC(t.t):"—"}</span><span class="lj-x">${esc(t.texto)}${chat||!t.likes?"":` <b>· ${n(t.likes)} ❤</b>`}</span><span class="lj-a">${t.t!=null&&vidS?`<a href="https://youtu.be/${vidS}?t=${Math.max(0,t.t-15)}" target="_blank" rel="noopener">▶ assistir</a>`:`<span class="hint" style="margin:0">${t.t==null?"sem horário":""}</span>`}</span></li>`).join("")}</ol>
+      ${x.exemplos.some(t=>t.aprox)?'<p class="hint">"~" = horário aproximado (minuto), recuperado de uma análise antiga.</p>':""}`)};
+  $("sinaisInfo").textContent="Clique em \"Ver mais\" para ver cada mensagem com o link do momento exato no vídeo.";
   const rt=c.ritmo;$("ritmo").innerHTML=rt?`<h3 class="sub">Ritmo da conversa</h3><p class="hint" style="margin-top:2px">Quando chegaram os ${n(rt.n)} comentários lidos, contando a partir da publicação do vídeo.</p><div class="bars">${[["1ª hora",rt.h1],["6 horas",rt.h6],["24 horas",rt.h24],["7 dias",rt.d7]].map(([l,v])=>`<div class="bar"><span>até ${l}</span><span class="tr"><i style="width:${v}%"></i></span><b>${br(v)}%</b></div>`).join("")}</div><p class="hint">Metade da conversa chegou em ${br(rt.metade_h)} h. Quanto mais cedo, mais rápido o corte precisa sair.</p>`:"";
   $("convbox").innerHTML=(c.conversas||[]).length?`<h3 style="font-size:18px;margin-top:18px">Comentários que geraram mais conversa</h3>${c.conversas.map(t=>`<p class="quote" style="margin:8px 0">${esc(t.texto)} <b>· ${n(t.respostas)} respostas</b></p>`).join("")}`:"";
   const L=44,W=1000,H=260,B=26,T=14,N=c.linha.length,off=c.offset||0,yMax=Math.max(Math.ceil(Math.max(...c.linha,1)/20)*20,20),bw=(W-L-8)/N,pk=new Set(c.momentos.map(m=>(m.inicio-(c.offset||0))/c.passo));
@@ -576,6 +589,38 @@ function detSaidas(c){
   return `<details class="abre" style="margin-top:12px"><summary><h3 class="sub" style="margin:0"><span class="seta">▸</span> ${q.length} momentos em que mais gente SAIU da live <span class="hint" style="font-size:13px;color:var(--hot)">clique para abrir</span></h3></summary>
    <div class="det"><p class="hint" style="margin:0 0 6px">Quedas de espectadores medidas a cada 1 minuto. Vale olhar o que estava passando: intervalo, jogo parado, propaganda...</p>
    <ol class="top10">${q.map(x=>`<li><b>${fC(x.de)} – ${fC(x.ate)}</b> · <b style="color:var(--hot)">−${n(x.saiu)}</b> pessoas (${br(x.pct)}%): de ${n(x.antes)} para ${n(x.depois)}${lk(x.de)}</li>`).join("")}</ol></div></details>`;
+}
+function abrirJanela(titulo,html){
+  let j=$("janela");
+  if(!j){j=document.createElement("div");j.id="janela";j.className="janela";j.innerHTML='<div class="jbox" role="dialog" aria-modal="true"><div class="jtop"><h3 id="jTit"></h3><button class="btn alt" id="jFechar" type="button">Fechar ✕</button></div><div id="jCorpo"></div></div>';document.body.appendChild(j);
+    j.onclick=e=>{if(e.target===j||e.target.id==="jFechar")fecharJanela()};document.addEventListener("keydown",e=>{if(e.key==="Escape")fecharJanela()})}
+  $("jTit").innerHTML=titulo;$("jCorpo").innerHTML=html;j.hidden=false;document.body.style.overflow="hidden";j.querySelector(".jbox").scrollTop=0;
+}
+function fecharJanela(){const j=$("janela");if(j){j.hidden=true;document.body.style.overflow=""}}
+function renderComunidade(c){
+  const m=c.comunidade;if(!m){$("comBox").innerHTML="";return}
+  const per=(m.modo_membros||[]).map(x=>`de ${x.de!=null?fC(x.de):"antes da captura"} a ${x.ate!=null?fC(x.ate):"o fim da captura"}`).join("; ");
+  const modo={membros_confirmado:["🔒","Chat SÓ PARA MEMBROS em parte da live",`O YouTube avisou que o modo só para membros foi ligado (${per}). Nesse período, quem não é membro não podia comentar.`,"var(--hot)"],
+    membros_provavel:["🔒","Chat provavelmente SÓ PARA MEMBROS",`${br(m.pct_membros)}% das mensagens vieram de membros. O modo deve ter sido ligado antes de a captura começar.`,"var(--hot)"],
+    restrito_provavel:["🐢","Chat provavelmente restrito (modo lento ou só inscritos)","Pouquíssimas mensagens para o tamanho da audiência. O YouTube não informa esses modos pela API; é uma suspeita pelos números.","#b37400"],
+    aberto:["💬","Chat aberto","Qualquer pessoa podia comentar durante a captura.","#1d7a46"]}[m.modo]||["💬","Chat","",""];
+  const sv=Object.entries(m.super_valor||{}).map(([moe,v])=>(moe==="BRL"?"R$ ":moe+" ")+String(v.toFixed?v.toFixed(2):v).replace(".",",")).join(" + ");
+  const t=(v,l,d)=>`<div class="stat"><b>${v}</b><span style="display:block">${l}</span>${d?`<div class="hint" style="margin:3px 0 0;font-size:12px;color:var(--hot)">${d}</div>`:""}</div>`;
+  $("comBox").innerHTML=`<div class="tl"><h3 style="font-size:20px">Comunidade do chat <span class="badge code">estilo mLabs</span></h3>
+   <p class="hint" style="margin:2px 0 8px">Quem participou, quanto, e se a comunidade volta. Ninguém é identificado: cada pessoa vira um código embaralhado.</p>
+   <div class="modo-chat" style="border-left-color:${modo[3]}"><b>${modo[0]} ${modo[1]}</b><br><span class="hint" style="margin:0">${modo[2]}</span></div>
+   <div class="audcards">
+    ${t(n(m.pessoas),"pessoas diferentes comentaram",m.pct_audiencia!=null?`${br(m.pct_audiencia)}% da audiência média`:"")}
+    ${t(br(m.msgs_por_pessoa??"–"),"mensagens por pessoa",m.uma_msg!=null?`${m.uma_msg}% mandaram só 1`:"")}
+    ${t((m.pct_top10??"–")+"%","das mensagens vieram dos 10% mais ativos",m.pct_top10>=50?"poucos dominam o chat":"conversa bem distribuída")}
+    ${t(m.pct_voltaram!=null?br(m.pct_voltaram)+"%":"–","já tinham comentado em outra live do canal",m.pct_voltaram!=null?`${n(m.voltaram)} pessoas`:"aparece a partir da 2ª live capturada deste canal")}
+   </div>
+   <div class="audcards" style="margin-top:1px">
+    ${t(br(m.pct_membros??"–")+"%","das mensagens eram de membros","")}
+    ${t("+"+n(m.novos_membros||0),"novos membros",m.presentes?`+ ${n(m.presentes)} assinaturas de presente`:"")}
+    ${t(n(m.superchats||0),"Super Chats e Stickers",sv||"")}
+    ${t(n((m.apagadas||0)+(m.banidos||0)),"ações de moderação",`${n(m.apagadas||0)} apagadas · ${n(m.banidos||0)} banimentos`)}
+   </div></div>`;
 }
 function renderResumo(c){
   const nt=c.nota,chat=c.fonte==="chat";

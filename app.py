@@ -1,6 +1,7 @@
 """Radar do Chat: cola o link de um vídeo do YouTube, o servidor lê os comentários pela API oficial,
 acha os momentos mais citados e pede para a IA sugerir cortes por rede."""
 import collections
+import hashlib
 import json
 import math
 import os
@@ -878,7 +879,9 @@ def estado_publico(c):
     return {k: c.get(k) for k in ("id", "status", "etapa", "titulo", "link", "n", "minutos", "unidades", "orcamento",
                                   "ultimas", "por_minuto", "criado_em", "inicio_live", "job", "erro", "espectadores", "serie")} | {
         "narracao_ultimas": narr[-6:], "n_narracao": len(narr),
-        "eventos": [x for x in narr if x.get("eventos")][-15:]}
+        "eventos": [x for x in narr if x.get("eventos")][-15:],
+        "pessoas": len((c.get("comunidade") or {}).get("autores") or {}),
+        "modo_membros": bool([m for m in (c.get("comunidade") or {}).get("modo_membros", []) if m.get("ate") is None])}
 
 
 def guardar_captura(c):
@@ -906,6 +909,120 @@ def amostra_audiencia(c, v):
     c.setdefault("serie", []).append(p)
     c["espectadores"] = p["espectadores"]
     return ld
+
+
+def anonimo(canal_autor):
+    """Cada pessoa vira um código embaralhado: dá para contar pessoas diferentes sem guardar nome nem canal."""
+    return hashlib.sha256(("radar:" + (canal_autor or "")).encode()).hexdigest()[:12] if canal_autor else None
+
+
+def registrar_item(c, it):
+    """Lê um item do chat: mensagem, Super Chat, novo membro, moderação, modo só membros..."""
+    sn, au = it.get("snippet", {}), it.get("authorDetails") or {}
+    tipo = sn.get("type", "textMessageEvent")
+    t = ts(sn.get("publishedAt")) or time.time()
+    rel = max(0, round(t - c["inicio_live"]))
+    com = c.setdefault("comunidade", {"autores": {}, "membros_msgs": 0, "apagadas": 0, "banidos": 0, "novos_membros": 0,
+                                       "presentes": 0, "superchats": 0, "super_valor": {}, "enquetes": 0, "modo_membros": [],
+                                       "moderadores_msgs": 0})
+    if tipo == "sponsorOnlyModeStartedEvent":
+        com["modo_membros"].append({"de": rel, "ate": None})
+        return
+    if tipo == "sponsorOnlyModeEndedEvent":
+        if com["modo_membros"] and com["modo_membros"][-1]["ate"] is None:
+            com["modo_membros"][-1]["ate"] = rel
+        else:
+            com["modo_membros"].append({"de": None, "ate": rel})  # já estava ligado antes da captura
+        return
+    if tipo == "tombstone":
+        com["apagadas"] += 1
+        return
+    if tipo == "userBannedEvent":
+        com["banidos"] += 1
+        return
+    if tipo in ("newSponsorEvent", "memberMilestoneChatEvent") and tipo == "newSponsorEvent":
+        com["novos_membros"] += 1
+    if tipo == "membershipGiftingEvent":
+        com["presentes"] += int((sn.get("membershipGiftingDetails") or {}).get("giftMembershipsCount") or 1)
+    if tipo == "pollEvent":
+        com["enquetes"] += 1
+    if tipo in ("superChatEvent", "superStickerEvent"):
+        det = sn.get("superChatDetails") or sn.get("superStickerDetails") or {}
+        com["superchats"] += 1
+        moeda = det.get("currency") or "?"
+        try:
+            com["super_valor"][moeda] = round(com["super_valor"].get(moeda, 0) + int(det.get("amountMicros") or 0) / 1e6, 2)
+        except ValueError:
+            pass
+    texto = ((sn.get("textMessageDetails") or {}).get("messageText") or (sn.get("superChatDetails") or {}).get("userComment")
+             or (sn.get("displayMessage") if tipo in ("textMessageEvent", "superChatEvent", "memberMilestoneChatEvent") else "") or "")
+    if not texto:
+        return
+    quem = anonimo(au.get("channelId") or sn.get("authorChannelId"))
+    if quem:
+        com["autores"][quem] = com["autores"].get(quem, 0) + 1
+    if au.get("isChatSponsor"):
+        com["membros_msgs"] += 1
+    if au.get("isChatModerator") or au.get("isChatOwner"):
+        com["moderadores_msgs"] += 1
+    minuto = max(0, int((t - c["inicio_live"]) // 60))
+    c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
+    c["n"] += 1
+    msg = {"t": rel, "texto": texto[:300]}
+    if tipo == "superChatEvent":
+        msg["super"] = True
+    if au.get("isChatSponsor"):
+        msg["membro"] = True
+    if len(c["msgs"]) < LIVE_MAX_MSGS:
+        c["msgs"].append(msg)
+    elif random.random() < LIVE_MAX_MSGS / c["n"]:
+        c["msgs"][random.randrange(LIVE_MAX_MSGS)] = msg  # amostra justa quando passa do limite
+
+
+def resumo_comunidade(c, res):
+    """Números de comunidade no estilo mLabs: quem participa, quanto, membros, dinheiro, moderação, fidelidade."""
+    com = c.get("comunidade") or {}
+    aut = com.get("autores") or {}
+    if not aut and not com.get("modo_membros"):
+        return None
+    n_msgs = sum(aut.values()) or c.get("n") or 0
+    pessoas = len(aut)
+    top = sorted(aut.values(), reverse=True)
+    top10 = sum(top[:max(1, pessoas // 10)]) if top else 0
+    media_aud = (res.get("audiencia") or {}).get("media")
+    out = {"pessoas": pessoas, "msgs": n_msgs, "msgs_por_pessoa": round(n_msgs / pessoas, 1) if pessoas else None,
+           "pct_top10": round(100 * top10 / n_msgs) if n_msgs else None,
+           "uma_msg": round(100 * sum(1 for v in top if v == 1) / pessoas) if pessoas else None,
+           "pct_audiencia": round(100 * pessoas / media_aud, 2) if media_aud and pessoas else None,
+           "pct_membros": round(100 * com.get("membros_msgs", 0) / n_msgs, 1) if n_msgs else None,
+           "novos_membros": com.get("novos_membros", 0), "presentes": com.get("presentes", 0),
+           "superchats": com.get("superchats", 0), "super_valor": com.get("super_valor", {}),
+           "apagadas": com.get("apagadas", 0), "banidos": com.get("banidos", 0), "enquetes": com.get("enquetes", 0),
+           "modo_membros": [{"de": m["de"], "ate": m["ate"]} for m in com.get("modo_membros", [])]}
+    # modo do chat
+    if out["modo_membros"]:
+        out["modo"] = "membros_confirmado"
+    elif out["pct_membros"] is not None and n_msgs >= 30 and out["pct_membros"] >= 90:
+        out["modo"] = "membros_provavel"
+    elif media_aud and res.get("metricas") and res["metricas"].get("msgs_por_minuto", 0) / (media_aud / 1000) < 0.2:
+        out["modo"] = "restrito_provavel"
+    else:
+        out["modo"] = "aberto"
+    # fidelidade: quem já tinha comentado em outras lives deste canal capturadas pelo site
+    cid = (res.get("video") or {}).get("canal_id")
+    antes = set()
+    try:
+        for x in listar():
+            if x.get("fonte") == "chat" and (x.get("video") or {}).get("canal_id") == cid and x.get("id") != res.get("id"):
+                antes.update(x.get("autores_hash") or [])
+    except Exception:
+        pass
+    if antes and pessoas:
+        voltou = sum(1 for a in aut if a in antes)
+        out["voltaram"] = voltou
+        out["pct_voltaram"] = round(100 * voltou / pessoas, 1)
+    res["autores_hash"] = list(aut)[:5000]  # amostra de até 5 mil códigos, para medir quem volta nas próximas lives
+    return out
 
 
 def capturar(cid):
@@ -947,7 +1064,7 @@ def capturar(cid):
             if c["unidades"] + 5 > c["orcamento"]:
                 c["etapa"] = "Parei para não estourar a cota grátis do dia. Analisando o que foi capturado."
                 break
-            p = {"liveChatId": c["chat_id"], "part": "snippet", "maxResults": 2000}
+            p = {"liveChatId": c["chat_id"], "part": "snippet,authorDetails", "maxResults": 2000}
             if token:
                 p["pageToken"] = token
             try:
@@ -959,21 +1076,7 @@ def capturar(cid):
                 raise
             c["unidades"] += 5
             for it in d.get("items", []):
-                sn = it.get("snippet", {})
-                texto = (sn.get("textMessageDetails") or {}).get("messageText") or sn.get("displayMessage") or ""
-                if not texto:
-                    continue
-                t = ts(sn.get("publishedAt")) or time.time()
-                minuto = max(0, int((t - c["inicio_live"]) // 60))
-                c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
-                c["n"] += 1
-                msg = {"t": round(t - c["inicio_live"]), "texto": texto[:300]}
-                if sn.get("type") == "superChatEvent":
-                    msg["super"] = True
-                if len(c["msgs"]) < LIVE_MAX_MSGS:
-                    c["msgs"].append(msg)
-                elif random.random() < LIVE_MAX_MSGS / c["n"]:
-                    c["msgs"][random.randrange(LIVE_MAX_MSGS)] = msg  # amostra justa quando passa do limite
+                registrar_item(c, it)
             c["ultimas"] = [m["texto"] for m in c["msgs"][-5:]]
             c["minutos"] = len(c["por_minuto"])
             token = c["token"] = d.get("nextPageToken")
@@ -1043,6 +1146,15 @@ def capturar_demo(c):
              64: "Que defesa do goleiro do Toluca, salvou em cima da linha", 78: "Olha o grito do narrador, caiu da cadeira aqui",
              99: "Fim de jogo, o árbitro apita o fim"}
     c["narracao"] = [{"t": m * 60 + 20, "rotulo": fmt_tempo(m * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)} for m, t in falas.items()]
+    pool = [f"pessoa{i}" for i in range(1800)]
+    com = c.setdefault("comunidade", {"autores": {}, "membros_msgs": 0, "apagadas": 41, "banidos": 6, "novos_membros": 23,
+                                       "presentes": 15, "superchats": 12, "super_valor": {"BRL": 486.0}, "enquetes": 1,
+                                       "modo_membros": [{"de": 70 * 60, "ate": 75 * 60}], "moderadores_msgs": 30})
+    for m in c["msgs"]:
+        quem = anonimo(rnd.choice(pool[:200]) if rnd.random() < .5 else rnd.choice(pool))
+        com["autores"][quem] = com["autores"].get(quem, 0) + 1
+        if rnd.random() < .12:
+            com["membros_msgs"] += 1
     extra = {23: 6000, 24: 2500, 51: 2500, 52: 900, 64: 1500, 78: 3000, 79: 1200, 35: 700, 88: 800, 12: 600, 99: 1800}
     likes = 2000
     for k in range(0, 101):  # audiência e curtidas fictícias a cada 1 min
@@ -1344,7 +1456,7 @@ def nota_engajamento(res, ia):
             base = statistics.median(ret_h)
             partes.append({"chave": "ficou", "nome": "Quem ficou", "nota": escala(ret / base),
                            "detalhe": f"média de {n_br(aud['media'])} assistindo para um pico de {n_br(aud['pico']['espectadores'])} ({round(100 * ret)}%); nas outras {len(ret_h)} lives capturadas do canal: {round(100 * base)}%"})
-            if conv_h and statistics.median(conv_h) > 0:
+            if conv_h and statistics.median(conv_h) > 0 and (res.get("comunidade") or {}).get("modo", "aberto") == "aberto":
                 bc = statistics.median(conv_h)
                 partes.append({"chave": "conversa", "nome": "Conversa no chat", "nota": escala(conv / bc),
                                "detalhe": f"{br_num(round(conv, 2))} mensagens por minuto a cada mil pessoas; nas outras lives do canal: {br_num(round(bc, 2))}"})
@@ -1361,7 +1473,14 @@ def nota_engajamento(res, ia):
                        "detalhe": f"{sl['pct_elogios']}% elogios e {100 - sl['pct_elogios']}% críticas entre {n_br(tot)} mensagens sobre a {'live' if chat else 'vídeo/canal'} (metade e metade = 5)"})
     else:
         fora.append("Opinião sobre a transmissão: menos de 10 mensagens elogiando ou criticando a live")
-    if chat and aud.get("media") and mt.get("msgs_por_minuto") is not None and mt["msgs_por_minuto"] / (aud["media"] / 1000) < 0.2:
+    cm = res.get("comunidade") or {}
+    if cm.get("modo") in ("membros_confirmado", "membros_provavel"):
+        per = "; ".join(f"de {fmt_tempo(m['de']) if m['de'] is not None else 'antes da captura'} a {fmt_tempo(m['ate']) if m['ate'] is not None else 'o fim da captura'}"
+                        for m in cm.get("modo_membros", []))
+        fora.append("Chat " + (f"ficou em modo SÓ PARA MEMBROS ({per})" if cm["modo"] == "membros_confirmado" else
+                               f"provavelmente estava em modo SÓ PARA MEMBROS ({cm.get('pct_membros')}% das mensagens eram de membros)") +
+                    ": nesse período quem não é membro não podia comentar, então os números de chat não medem o público todo")
+    elif chat and aud.get("media") and mt.get("msgs_por_minuto") is not None and mt["msgs_por_minuto"] / (aud["media"] / 1000) < 0.2:
         fora.append("Atenção: o YouTube entregou poucas mensagens para o tamanho da audiência (chat em modo lento, só para inscritos ou filtrado). "
                     "Os números de chat desta live ficam subestimados")
     if not partes:
@@ -1502,6 +1621,7 @@ def analisar_captura(c):
     res["audiencia"] = resumo_audiencia(res["serie"])
     if res["audiencia"].get("views") and not info.get("views"):
         info["views"] = res["audiencia"]["views"]
+    res["comunidade"] = resumo_comunidade(c, res)
     narr = c.get("narracao") or []
     if narr:
         res["narracao"] = narr[-400:]
@@ -1513,6 +1633,8 @@ def analisar_captura(c):
     JOBS[job_id] = job = {"status": "rodando", "etapa": "Analisando o chat..."}
     c["job"] = job_id
     finalizar(job, job_id, info, res, c["titulo"], c["link"], bool(c.get("demo")), c["manual"])
+    if c.get("comunidade"):
+        c["comunidade"]["autores"] = {}  # os códigos já foram resumidos na análise
     c.update(status="pronto", etapa="Pronto. A análise do chat está no histórico.", msgs=[])
     guardar_captura(c)  # guarda só o resumo; as mensagens ficam dentro da análise (amostras)
 
@@ -1578,7 +1700,7 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-VERSAO = 4  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+VERSAO = 5  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
 
 
 def completar(x):
@@ -1590,6 +1712,20 @@ def completar(x):
     x.setdefault("fonte", "comentarios")
     notas = []
     try:
+        if chat:  # mensagens antigas sem horário: acha o minuto em que cada uma aparece nas mensagens guardadas do gráfico
+            passo0, off0 = x.get("passo") or 60, x.get("offset", 0)
+            onde = {}
+            for i, txs in (x.get("textos_por_barra") or {}).items():
+                for t in txs:
+                    k, tt = normaliza(t), off0 + int(i) * passo0
+                    onde[k] = min(onde.get(k, tt), tt)  # a primeira vez que a mensagem apareceu
+            for m in x.get("momentos", []):
+                for a in m.get("amostra", []):
+                    onde.setdefault(normaliza(a["texto"]), m["inicio"])
+            for g in x.get("sinais", []):
+                for e in g.get("exemplos", []):
+                    if e.get("t") is None and normaliza(e["texto"]) in onde:
+                        e["t"], e["aprox"] = onde[normaliza(e["texto"])], True
         x["candidatos"] = candidatos_corte(x)
         if not x.get("pauta"):
             x["pauta"] = montar_pauta(x, ia)
