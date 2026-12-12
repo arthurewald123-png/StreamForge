@@ -201,6 +201,7 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
 <section class="card" id="resumoCard">
   <h2><span class="num">2</span><span id="lResumo">Resumo da live</span> <span class="badge code">critério aberto</span><span class="badge demo" id="demoBadge" hidden>dados fictícios</span></h2>
   <p class="hint" id="rtitle"></p>
+  <div id="atualizadaBox"></div>
   <div id="notaBox"></div>
   <div id="audBox"></div>
 </section>
@@ -377,6 +378,8 @@ function show(c){
   else{$("kEng").textContent=br(mt.taxa_engajamento)+"%";$("kLk").textContent=br(mt.likes_por_mil);$("kCm").textContent=br(mt.comentarios_por_mil)}
   $("lResumo").textContent=chat?"Resumo da live":"Resumo do vídeo";
   if(chat&&c.linha&&c.linha.length){const de=c.offset||0,ate=de+c.linha.length*c.passo;$("rtitle").textContent+=` · chat capturado de ${fT(de)} a ${fT(ate)} da live`}
+  $("atualizadaBox").innerHTML=(c.atualizada||[]).length?`<div class="alert" style="border-left-color:var(--accent)"><b>Análise feita numa versão anterior do site, atualizada automaticamente para o layout novo.</b> Ficou faltando: ${c.atualizada.map(esc).join("; ")}.${c.fonte!=="chat"&&c.link&&c.link!=="demo"?` <button class="linkbtn" id="refazerAqui" type="button">Refazer esta análise com tudo (usa a cota)</button>`:c.fonte==="chat"?" O chat de uma live que já acabou não pode ser capturado de novo; as próximas capturas já saem completas.":""}</div>`:"";
+  if($("refazerAqui"))$("refazerAqui").onclick=()=>{modo("com");$("link").value=c.link;$("titulo").value="";window.scrollTo({top:0,behavior:"smooth"});start(c.link)};
   renderResumo(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
   renderPauta(c);
   renderTempo(c);renderPV(c);
@@ -581,7 +584,7 @@ function renderResumo(c){
       return det?`<details class="abre"><summary>${linha}</summary>${det}</details>`:linha}).join("")}
     <p class="hint">A nota é a média dessas partes. Cada parte tem a conta escrita ao lado, para qualquer pessoa conferir.</p></div></div>`:"";
   const a=c.audiencia||{},sr=(c.serie||[]).filter(p=>p.espectadores);
-  if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat?'<p class="hint">Sem dados de audiência (o YouTube não mostrou espectadores desta live).</p>':"";return}
+  if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat&&!(c.atualizada||[]).length?'<p class="hint">Sem dados de audiência: a captura foi curta demais ou o YouTube não mostrou os espectadores desta live.</p>':"";return}
   let svg="";
   if(sr.length>1){
     const jA=janela(sr[0].t,sr[sr.length-1].t,durLive(c));
@@ -656,7 +659,7 @@ function renderCanal(k){
 async function loadHist(){
   try{
     const l=await (await fetch("/api/historico")).json();
-    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} ${x.fonte==="chat"?"mensagens do chat":"comentários"} · ${x.n_momentos} momentos${x.taxa_engajamento!=null?" · engaj. "+String(x.taxa_engajamento).replace(".",",")+"%":""}${x.com_ia?" · com IA":""}${x.nota!=null?` · <b>nota ${br(x.nota)}</b>`:""}${!x.versao_nova?' · <span style="color:var(--muted)">versão antiga</span>':""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button>${!x.versao_nova&&x.fonte!=="chat"&&x.link&&x.link!=="demo"?`<button class="linkbtn" data-redo="${esc(x.link)}" data-tit="${esc(x.titulo)}">Refazer</button>`:""}<button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhum vídeo analisado ainda.</p>';
+    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} ${x.fonte==="chat"?"mensagens do chat":"comentários"} · ${x.n_momentos} momentos${x.taxa_engajamento!=null?" · engaj. "+String(x.taxa_engajamento).replace(".",",")+"%":""}${x.com_ia?" · com IA":""}${x.nota!=null?` · <b>nota ${br(x.nota)}</b>`:""}${!x.versao_nova?' · <span style="color:var(--muted)">atualizada da versão antiga</span>':""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button>${!x.versao_nova&&x.fonte!=="chat"&&x.link&&x.link!=="demo"?`<button class="linkbtn" data-redo="${esc(x.link)}" data-tit="${esc(x.titulo)}">Refazer</button>`:""}<button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhum vídeo analisado ainda.</p>';
   }catch(e){$("hist").innerHTML='<p class="hint">Não consegui carregar o histórico.</p>'}
 }
 $("hist").onclick=async e=>{

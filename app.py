@@ -846,6 +846,7 @@ def finalizar(job, job_id, info, res, titulo, link, demo, manual):
         res["sobre_live"] = montar_sobre_live(res, ia)
         res["temas_video"] = [t for t in ((ia or {}).get("temas_video") or []) if isinstance(t, dict)][:20]
         res["nota"] = nota_engajamento(res, ia)
+        res["versao"] = VERSAO
         res.pop("sobre_live_cand", None)
         res["capitulos"] = montar_capitulos(res, ia)
         kw = ((ia or {}).get("seo") or {}).get("palavra_chave")
@@ -1520,15 +1521,79 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
+VERSAO = 3  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+
+
+def completar(x):
+    """Atualiza uma análise antiga com tudo o que dá para recalcular do que ficou salvo (sem gastar cota nem IA)."""
+    if x.get("versao", 0) >= VERSAO or "momentos" not in x:
+        return x, False
+    ia = x.get("ia") or {}
+    chat = x.get("fonte") == "chat"
+    x.setdefault("fonte", "comentarios")
+    notas = []
+    try:
+        x["candidatos"] = candidatos_corte(x)
+        if not x.get("pauta"):
+            x["pauta"] = montar_pauta(x, ia)
+        passo, off = x.get("passo") or 60, x.get("offset", 0)
+        if not x.get("textos_por_barra"):  # mensagens guardadas nos picos viram o conteúdo clicável do gráfico
+            tb = {}
+            for m in x["momentos"]:
+                i = int((m["inicio"] - off) // passo)
+                tb[str(i)] = [a["texto"] for a in m.get("amostra", [])][:25]
+            x["textos_por_barra"] = tb
+        if chat and "picos10" not in x and x.get("linha"):
+            linha, tb = x["linha"], x["textos_por_barra"]
+            def sep(ordem):
+                out = []
+                for i in ordem:
+                    if all(abs(i - j) >= 3 for j in out):
+                        out.append(i)
+                    if len(out) == 10:
+                        break
+                return out
+            it = lambda i: {"i": i, "t": off + i * passo, "rotulo": fmt_tempo(off + i * passo), "msgs": linha[i], "exemplos": tb.get(str(i), [])[:3]}
+            n = len(linha)
+            x["picos10"] = [it(i) for i in sep(sorted(range(n), key=lambda i: -linha[i]))]
+            meio = [i for i in range(2, n - 2) if linha[i] > 0] or list(range(n))
+            x["vales10"] = [it(i) for i in sep(sorted(meio, key=lambda i: linha[i]))]
+        if "sobre_live" not in x:
+            textos = [t["texto"] for t in x.get("top_comentarios", [])] + [a["texto"] for m in x["momentos"] for a in m.get("amostra", [])]
+            textos += [e["texto"] for g in x.get("sinais", []) for e in g.get("exemplos", [])]
+            x["sobre_live_cand"] = falas_sobre_live(textos)
+            x["sobre_live"] = montar_sobre_live(x, ia)
+            x.pop("sobre_live_cand", None)
+            notas.append("comentários bons e ruins classificados só por palavras, numa amostra menor (a análise antiga não guardou todas as mensagens)")
+        x.setdefault("temas_video", [])
+        if not x["temas_video"]:
+            notas.append("os 20 temas de vídeo precisam de uma nova leitura da IA")
+        if chat and not x.get("audiencia"):
+            x["audiencia"] = {}
+            notas.append("sem audiência, curtidas e saídas de público: na época o site ainda não media isso")
+        x["nota"] = nota_engajamento(x, ia)
+    except Exception as e:
+        notas.append(f"parte da atualização falhou ({type(e).__name__})")
+    x["atualizada"] = notas
+    x["versao"] = VERSAO
+    return x, True
+
+
 @app.get("/api/historico")
 def api_historico():
     lista = []
     for x in listar():
         if "momentos" not in x:
             continue
+        x, mudou = completar(x)
+        if mudou:
+            try:
+                salvar(x)
+            except Exception:
+                pass
         lista.append({k: x.get(k) for k in ("id", "criado_em", "titulo", "link", "total", "demo", "fonte")} |
                      {"n_momentos": len(x["momentos"]), "com_ia": bool(x.get("ia")),
-                      "nota": (x.get("nota") or {}).get("nota"), "versao_nova": "nota" in x,
+                      "nota": (x.get("nota") or {}).get("nota"), "versao_nova": not x.get("atualizada"),
                       "taxa_engajamento": (x.get("metricas") or {}).get("taxa_engajamento")})
     return lista
 
@@ -1538,6 +1603,12 @@ def api_item(aid: str):
     x = pegar(aid)
     if not x:
         raise HTTPException(404, "Análise não encontrada.")
+    x, mudou = completar(x)
+    if mudou:
+        try:
+            salvar(x)
+        except Exception:
+            pass
     return x
 
 
