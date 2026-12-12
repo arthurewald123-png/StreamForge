@@ -91,6 +91,35 @@ h3.sub{font-size:18px;margin-top:18px}
 @media (max-width:640px){.pt{grid-template-columns:44px 1fr}}
 .pt .id{font:700 20px var(--display);color:var(--hot)}.pt .tm{font:700 15px var(--mono)}.pt .tm small{display:block;font-weight:500;color:var(--muted)}
 .pt .tt{font-weight:600}.pt .sm{font-size:13px;color:var(--muted)}
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:0;border:2px solid var(--ink);margin-bottom:16px}
+.modo{font:700 18px var(--display);text-transform:uppercase;padding:14px;border:0;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+.modo small{display:block;font:500 12px var(--sans,inherit);text-transform:none;color:var(--muted);margin-top:2px}
+.modo.on{background:var(--ink);color:var(--bg)}.modo.on small{color:color-mix(in srgb,var(--bg) 75%,transparent)}
+.modo[data-modo=live].on{background:var(--hot);color:#fff}
+.passos{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0;margin:0 0 14px;counter-reset:p}
+@media (max-width:640px){.passos{grid-template-columns:1fr 1fr}.modos{grid-template-columns:1fr}}
+.passos li{counter-increment:p;border:1px solid var(--line);padding:10px;display:grid;gap:2px;position:relative;animation:passo 8s infinite}
+.passos li::before{content:counter(p);font:700 22px var(--display);color:var(--muted)}
+.passos li span{font-size:13px;color:var(--muted)}
+.passos li:nth-child(2){animation-delay:2s}.passos li:nth-child(3){animation-delay:4s}.passos li:nth-child(4){animation-delay:6s}
+@keyframes passo{0%,22%{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}25%,100%{border-color:var(--line);background:transparent}}
+@media (prefers-reduced-motion:reduce){.passos li{animation:none}}
+.player{position:relative;aspect-ratio:16/9;background:#000;max-width:720px}.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.nota{display:grid;grid-template-columns:180px 1fr;gap:20px;align-items:center}
+@media (max-width:640px){.nota{grid-template-columns:1fr}}
+.nota .n{font:700 84px/0.9 var(--display)}.nota .n small{font-size:30px;color:var(--muted)}
+.parte{display:grid;grid-template-columns:150px 1fr 40px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.parte .tr{height:10px;background:var(--bg);border:1px solid var(--line)}.parte .tr i{display:block;height:100%}
+.audcards{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
+@media (max-width:640px){.audcards{grid-template-columns:1fr 1fr}}
+.audcards .stat b{font-size:24px}
+.barra{border:2px solid var(--deep);padding:12px;margin-top:10px}
+#chart rect.hit{fill:transparent;cursor:pointer}#chart rect.hit:hover{fill:color-mix(in srgb,var(--accent) 25%,transparent)}
+.bonsruins{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:640px){.bonsruins{grid-template-columns:1fr}}
+.bonsruins>div{border:1px solid var(--line);border-top:5px solid var(--deep);padding:12px}.bonsruins>div.ruim{border-top-color:var(--hot)}
+.bonsruins .big{font:700 34px var(--display)}
+.tema20{display:grid;grid-template-columns:34px 1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:start}
+.tema20 .i{font:700 20px var(--display);color:var(--muted)}.f-alta{color:#1d7a46}.f-baixa{color:var(--muted)}.f-média,.f-media{color:#b37400}
 </style>
 </head>
 <body>
@@ -100,36 +129,59 @@ h3.sub{font-size:18px;margin-top:18px}
     <h1>Radar do <span>Chat</span></h1>
     <p>Cole o link de um vídeo ou live do YouTube. O sistema lê os comentários pela API oficial, compara o vídeo com o próprio canal, acha os momentos e pedidos do público, e a IA sugere cortes e SEO para cada rede.</p>
   </div>
-  <div class="flow"><b>1 Link</b><b>2 Desempenho</b><b>3 Comentários</b><b>4 IA</b><b>5 Histórico</b></div>
+  <div class="flow"><b>1 Link</b><b>2 Resumo</b><b>3 Números</b><b>4 Público</b><b>5 IA</b><b>6 Histórico</b></div>
 </header>
 
 <section class="card">
-  <h2><span class="num">1</span>Link do vídeo</h2>
+  <div class="modos" role="tablist">
+    <button type="button" class="modo on" data-modo="com" role="tab">💬 Análise de comentários do YouTube<small>vídeo ou live que já acabou</small></button>
+    <button type="button" class="modo" data-modo="live" role="tab">🔴 Capturar chat de live<small>live acontecendo agora</small></button>
+  </div>
+
+  <div class="painel" id="pCom">
+    <ol class="passos" aria-label="Como funciona">
+      <li><b>Cole o link</b><span>de um vídeo do YouTube</span></li>
+      <li><b>O site lê os comentários</b><span>pela API oficial do YouTube</span></li>
+      <li><b>O código conta</b><span>minutos citados, likes, picos</span></li>
+      <li><b>A IA interpreta</b><span>momentos, cortes, SEO, temas</span></li>
+    </ol>
+  </div>
+  <div class="painel" id="pLive" hidden>
+    <ol class="passos" aria-label="Como funciona">
+      <li><b>Cole o link da live</b><span>pode ser antes de começar</span></li>
+      <li><b>A live roda aqui</b><span>o site lê o chat a cada 10 s</span></li>
+      <li><b>🎧 Ouve a narração</b><span>transcreve no seu computador</span></li>
+      <li><b>Ao acabar, analisa</b><span>nota, picos, cortes com minutagem</span></li>
+    </ol>
+    <p class="hint">O YouTube só entrega o chat enquanto a live está no ar. Live que já acabou: use "Análise de comentários".</p>
+  </div>
+
   <form id="f" class="grid2">
-    <div><label for="link">Link do vídeo ou live no YouTube</label><input id="link" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
+    <div><label for="link" id="lLink">Link do vídeo no YouTube</label><input id="link" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off"></div>
     <div><label for="titulo">Título (opcional)</label><input id="titulo" type="text" placeholder="Usa o título do YouTube se vazio"></div>
   </form>
   <details><summary>Manual de cada rede (o time de redes edita)</summary><textarea id="manual"></textarea></details>
   <div class="row">
     <button class="btn" id="go" form="f" type="submit">Analisar comentários</button>
-    <button class="btn alt" id="demo" type="button">Testar com exemplo fictício</button>
-    <button class="btn live" id="golive" type="button">● Capturar chat da live</button>
+    <button class="btn live" id="golive" type="button" hidden>● Começar a captura</button>
     <span class="status" id="st" role="status"></span>
   </div>
   <p class="hint" id="cfg"></p>
-  <details><summary>Como funciona a captura do chat ao vivo</summary>
-    <p class="hint">O YouTube só entrega o chat <b>enquanto a live está no ar</b>. Cole o link da live (pode ser antes de começar: o site espera) e clique em "Capturar chat da live". O site lê o chat a cada 10 segundos pela API oficial e grava no banco. Quando a live acaba, ele analisa sozinho. Live que já terminou: use "Analisar comentários". <button class="linkbtn" id="demolive" type="button">Testar com uma live fictícia</button></p>
-    <p class="hint"><b>Ouvir a narração:</b> com a captura rodando, abra a live numa outra aba do Chrome (com som) e clique em "🎧 Ouvir a narração". Escolha a aba da live e marque <b>"Compartilhar áudio da guia"</b>. O seu computador transcreve a narração (a 1ª vez baixa um modelo de voz de ~80 MB). O áudio não sai do seu computador: só o texto vai para o site.</p>
-    <p class="hint">Para o site não "dormir" no meio da live, deixe esta página aberta ou cadastre o endereço <code id="pingurl"></code> no cron-job.org (grátis) para ser chamado a cada 10 minutos.</p>
-  </details>
+  <p class="hint teste" hidden><button class="linkbtn" id="demo" type="button">teste: comentários fictícios</button> · <button class="linkbtn" id="demolive" type="button">teste: live fictícia</button></p>
+  <p class="hint" id="pingInfo" hidden>Para o site não "dormir" no meio da live, deixe esta página aberta ou cadastre <code id="pingurl"></code> no cron-job.org (grátis), a cada 10 minutos.</p>
   <div id="ouvir" class="hint"></div>
   <div id="capturas"></div>
 </section>
 
 <div id="res" hidden>
-<section class="card">
-  <h2><span class="num">2</span>Desempenho do vídeo <span class="badge code">calculado pelo código</span><span class="badge demo" id="demoBadge" hidden>dados fictícios</span></h2>
+<section class="card" id="resumoCard">
+  <h2><span class="num">2</span><span id="lResumo">Resumo da live</span> <span class="badge code">critério aberto</span><span class="badge demo" id="demoBadge" hidden>dados fictícios</span></h2>
   <p class="hint" id="rtitle"></p>
+  <div id="notaBox"></div>
+  <div id="audBox"></div>
+</section>
+<section class="card" style="margin-top:20px">
+  <h2><span class="num">3</span>Números e comparação com o canal <span class="badge code">calculado pelo código</span></h2>
   <div class="stats">
     <div class="stat"><b id="sTotal"></b><span id="lTotal">comentários lidos</span></div>
     <div class="stat"><b id="sDur"></b><span>views do vídeo</span></div>
@@ -145,9 +197,11 @@ h3.sub{font-size:18px;margin-top:18px}
   <div id="canal"></div>
 </section>
 <section class="card" style="margin-top:20px">
-  <h2><span class="num">3</span>O que o público comentou <span class="badge code">contado pelo código</span></h2>
+  <h2><span class="num">4</span>O que o público comentou <span class="badge code">contado pelo código</span></h2>
   <h3 style="font-size:18px;margin-top:16px" id="lChart">Momentos do vídeo citados nos comentários</h3><p class="hint" style="margin-top:2px" id="lChart2">Cada barra é um trecho do vídeo; a altura é quantos comentários citaram aquele minuto (ex.: "2:15").</p>
   <div class="chartbox"><svg id="chart" viewBox="0 0 1000 260" role="img" aria-label="Comentários por trecho do vídeo"></svg></div>
+  <p class="hint" style="margin-top:4px">👆 Clique numa barra para ver as mensagens daquele momento.</p>
+  <div id="barra"></div>
   <div class="peaks" id="peaks"></div>
   <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:18px"><div><h3 style="font-size:18px" id="lTop">Comentários com mais likes</h3><div id="topc"></div></div><div><h3 style="font-size:18px">Palavras e emojis mais usados</h3><div class="chips" id="words" style="margin-top:8px"></div><h3 style="font-size:18px;margin-top:14px">Expressões que se repetem</h3><div class="chips" id="bigr" style="margin-top:8px"></div><h3 style="font-size:18px;margin-top:14px">Nomes mais citados</h3><div class="chips" id="nomes" style="margin-top:8px"></div></div></div>
   <div id="convbox"></div>
@@ -161,8 +215,18 @@ h3.sub{font-size:18px;margin-top:18px}
   <div id="pauta"></div>
   <div class="row"><button class="btn alt" id="copiaPauta" type="button">Copiar pauta</button><span class="hint" id="copiaOk"></span></div>
 </section>
+<section class="card" style="margin-top:20px" id="sobreCard" hidden>
+  <h2><span id="lSobre">Comentários bons e ruins sobre a live</span> <span class="badge ai">IA classifica</span></h2>
+  <p class="hint">Só o que o público falou da transmissão, da CazéTV, da narração e do entretenimento (não do jogo).</p>
+  <div id="sobre"></div>
+</section>
+<section class="card" style="margin-top:20px" id="temasCard" hidden>
+  <h2>20 temas de vídeo tirados do público <span class="badge ai">IA</span></h2>
+  <p class="hint">Do mais forte para o mais fraco. "Força" diz quanta prova existe no chat.</p>
+  <div id="temas20"></div>
+</section>
 <section class="card" style="margin-top:20px">
-  <h2><span class="num">4</span>Leitura da IA e cortes por rede <span class="badge ai">IA</span></h2>
+  <h2><span class="num">5</span>Leitura da IA e cortes por rede <span class="badge ai">IA</span></h2>
   <div id="ai"></div>
   <details><summary>Ver o que entrou na IA e o que saiu (para o print do case)</summary>
     <h3 style="font-size:18px;margin-top:10px">O que entrou</h3><pre class="raw" id="rin"></pre>
@@ -172,7 +236,7 @@ h3.sub{font-size:18px;margin-top:18px}
 </div>
 
 <section class="card">
-  <h2><span class="num">5</span>Histórico de análises</h2>
+  <h2><span class="num">6</span>Histórico de análises</h2>
   <div id="hist"><p class="hint">Carregando…</p></div>
 </section>
 </div>
@@ -205,6 +269,15 @@ async function poll(job){
 }
 $("f").onsubmit=e=>{e.preventDefault();const l=$("link").value.trim();if(!l)return status("Cole o link da live.","err");start(l)};
 $("demo").onclick=()=>start("demo");
+if(/teste/.test(location.search))document.querySelector(".teste").hidden=false;
+function modo(m){
+  document.querySelectorAll(".modo").forEach(b=>b.classList.toggle("on",b.dataset.modo===m));
+  $("pCom").hidden=m!=="com";$("pLive").hidden=m!=="live";$("go").hidden=m!=="com";$("golive").hidden=m!=="live";$("pingInfo").hidden=m!=="live";
+  $("lLink").textContent=m==="live"?"Link da live no YouTube":"Link do vídeo no YouTube";
+  $("link").placeholder=m==="live"?"https://www.youtube.com/live/...":"https://www.youtube.com/watch?v=...";
+}
+document.querySelectorAll(".modo").forEach(b=>b.onclick=()=>modo(b.dataset.modo));
+const idYT=l=>((l||"").match(/(?:v=|youtu\.be\/|\/live\/|\/shorts\/|\/embed\/)([\w-]{11})/)||[])[1];
 $("pingurl").textContent=location.origin+"/api/ping";
 const capPoll={};
 async function startLive(link){
@@ -224,13 +297,19 @@ async function tickLive(id){
   setTimeout(()=>tickLive(id),5000);
 }
 function renderCap(c){
-  let el=document.getElementById("cap_"+c.id);
-  if(!el){el=document.createElement("div");el.id="cap_"+c.id;el.className="capbox";$("capturas").prepend(el)}
+  let box=document.getElementById("cap_"+c.id);
+  if(!box){box=document.createElement("div");box.id="cap_"+c.id;box.className="capbox";
+    box.innerHTML='<div class="capPlayer"></div><div class="capInfo" style="display:grid;gap:8px"></div>';$("capturas").prepend(box)}
+  const pl=box.querySelector(".capPlayer"),vid=idYT(c.link);
+  if(c.status==="capturando"&&vid&&!pl.dataset.on){pl.dataset.on=1;
+    pl.innerHTML=`<div class="player"><iframe src="https://www.youtube.com/embed/${vid}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="Live"></iframe></div><p class="hint" style="margin:4px 0 0">A live roda aqui. Se não abrir (alguns canais bloqueiam), assista no YouTube: o chat continua sendo capturado.</p>`}
+  if(c.status!=="capturando"&&pl.dataset.on){pl.innerHTML="";delete pl.dataset.on}
+  const el=box.querySelector(".capInfo");
   const pm=c.por_minuto||{},N=Math.max(0,...Object.keys(pm).map(Number))+1,vals=Array.from({length:N},(_,i)=>pm[i]||0).slice(-120),mx=Math.max(1,...vals);
   const vivo=c.status==="capturando"||c.status==="analisando";
   el.innerHTML=`<h3>${vivo?'<span class="dot"></span>':""}${esc(c.titulo||"Live")} <span class="badge ${c.status==="erro"?"demo":"code"}">${esc(c.status)}</span></h3>
   <div class="status ${c.status==="erro"?"err":""}">${vivo?'<span class="spin"></span>':""}${esc(c.etapa||"")}</div>
-  <div class="capstats"><span><b>${n(c.n||0)}</b> mensagens</span><span><b>${n(c.minutos||0)}</b> minutos</span><span><b>${n(c.unidades||0)}</b> de ${n(c.orcamento||0)} unidades de cota</span></div>
+  <div class="capstats"><span><b>${n(c.n||0)}</b> mensagens</span><span><b>${n(c.minutos||0)}</b> minutos</span><span><b>${n(c.unidades||0)}</b> de ${n(c.orcamento||0)} unidades de cota</span>${c.espectadores?`<span><b>${n(c.espectadores)}</b> assistindo agora</span>`:""}</div>
   ${vals.length?`<div class="spark" title="mensagens por minuto">${vals.map(v=>`<i style="height:${Math.max(2,v/mx*100)}%"></i>`).join("")}</div><span class="hint" style="margin:0">mensagens por minuto${N>120?" (últimos 120 minutos)":""}</span>`:""}
   ${(c.ultimas||[]).length&&c.status==="capturando"?`<div>${c.ultimas.map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</div>`:""}
   ${(c.narracao_ultimas||[]).length?`<div><b style="font-size:14px">O que está rolando (narração transcrita · ${n(c.n_narracao)} trechos)</b>${c.narracao_ultimas.slice().reverse().map(x=>`<p class="narr"><b>${esc(x.rotulo)}</b> ${(x.eventos||[]).map(e=>`<span class="ev">${esc(e)}</span>`).join("")}${esc(x.texto)}</p>`).join("")}</div>`:""}
@@ -264,6 +343,8 @@ function show(c){
   const mt=c.metricas||{};
   if(chat){$("kEng").textContent=n(mt.pico_por_minuto);$("kLk").textContent=n(mt.minutos);$("kCm").textContent=n(mt.superchats)}
   else{$("kEng").textContent=br(mt.taxa_engajamento)+"%";$("kLk").textContent=br(mt.likes_por_mil);$("kCm").textContent=br(mt.comentarios_por_mil)}
+  $("lResumo").textContent=chat?"Resumo da live":"Resumo do vídeo";
+  renderResumo(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
   renderPauta(c);
   renderCanal(c.canal);
   $("bigr").innerHTML=(c.bigramas||[]).map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")||'<span class="hint">Nenhuma expressão repetida.</span>';
@@ -277,7 +358,12 @@ function show(c){
   c.linha.forEach((val,i)=>{const h=(H-B-T)*val/yMax;s+=`<rect x="${L+i*bw}" y="${H-B-h}" width="${Math.max(bw-.6,.6)}" height="${h}" fill="${pk.has(i)?"var(--hot)":"var(--deep)"}" opacity="${pk.has(i)?1:.55}"><title>${ft(off+i*c.passo)}: ${val} comentários</title></rect>`});
   const tick=Math.max(1,Math.ceil(N/10));for(let i=0;i<N;i+=tick)s+=`<text x="${L+i*bw}" y="${H-8}">${ft(off+i*c.passo)}</text>`;
   c.momentos.forEach(m=>{const i=(m.inicio-off)/c.passo,h=(H-B-T)*c.linha[i]/yMax;s+=`<text x="${L+i*bw+bw/2}" y="${Math.max(H-B-h-5,12)}" text-anchor="middle" style="fill:var(--hot);font-weight:700">${esc(m.id)}</text>`});
+  c.linha.forEach((val,i)=>{s+=`<rect class="hit" data-i="${i}" x="${L+i*bw}" y="${T}" width="${Math.max(bw,1)}" height="${H-B-T}"><title>${ft(off+i*c.passo)}: ${val} ${chat?"mensagens":"comentários"} · clique para ver</title></rect>`});
   $("chart").innerHTML=s;
+  $("chart").onclick=e=>{const i=e.target.dataset&&e.target.dataset.i;if(i==null)return;
+    const tx=(c.textos_por_barra||{})[i]||[];
+    $("barra").innerHTML=`<div class="barra"><b>${ft(off+i*c.passo)}${c.passo>1?" – "+ft(off+(+i+1)*c.passo):""}</b> · ${n(c.linha[i])} ${chat?"mensagens":"comentários citaram este trecho"}${tx.length?"":"<p class='hint'>Nenhuma mensagem guardada para este momento.</p>"}${tx.map(t=>`<p class="quote" style="margin:6px 0">${esc(t)}</p>`).join("")}${tx.length>=25?'<p class="hint">Mostrando 25 mensagens diferentes deste momento.</p>':""}</div>`;
+    $("barra").scrollIntoView({block:"nearest",behavior:"smooth"})};
   $("peaks").innerHTML=c.momentos.length?c.momentos.map(m=>`<article class="peak"><h3>${esc(m.id)} · ${esc(m.rotulo)}</h3>
     <div class="meta">${chat?`${n(m.citacoes)} mensagens em 3 min · ${br(m.acima)}x o normal`:`citado em ${m.citacoes} comentários · ${n(m.likes)} likes`}${m.prioridade!=null?` · <b style="color:var(--hot)">prioridade ${m.prioridade}/100</b>`:""}</div>
     <div class="chips">${m.palavras.map(([w,k])=>`<span class="chip">${esc(w)} · ${k}</span>`).join("")}</div>
@@ -316,6 +402,48 @@ function show(c){
   $("res").scrollIntoView({behavior:"smooth"});
 }
 
+function renderResumo(c){
+  const nt=c.nota,chat=c.fonte==="chat";
+  const cor=x=>x>=6.5?"#1d7a46":x>=4.5?"#b37400":"var(--hot)";
+  $("notaBox").innerHTML=nt?`<div class="nota"><div><div class="n" style="color:${cor(nt.nota)}">${br(nt.nota)}<small>/10</small></div><b style="text-transform:uppercase">engajamento ${esc(nt.rotulo)}</b></div>
+    <div>${nt.partes.map(p=>`<div class="parte"><span>${esc(p.nome)}</span><span class="tr"><i style="width:${p.nota*10}%;background:${cor(p.nota)}"></i></span><b>${br(p.nota)}</b></div><div class="hint" style="margin:-2px 0 6px 158px">${esc(p.detalhe)}</div>`).join("")}
+    <p class="hint">A nota é a média dessas partes. Cada parte tem a conta escrita ao lado, para qualquer pessoa conferir.</p></div></div>`:"";
+  const a=c.audiencia||{},sr=(c.serie||[]).filter(p=>p.espectadores);
+  if(!chat||(!a.pico&&!a.curtidas_top)){$("audBox").innerHTML=chat?'<p class="hint">Sem dados de audiência (o YouTube não mostrou espectadores desta live).</p>':"";return}
+  let svg="";
+  if(sr.length>1){
+    const W=1000,H=200,L=60,B=24,T=10,tMax=Math.max(...sr.map(p=>p.t),1),vMax=Math.max(...sr.map(p=>p.espectadores))*1.1;
+    const X=t=>L+(W-L-45)*t/tMax,Y=v=>H-B-(H-B-T)*v/vMax;
+    const ft=s=>{s=Math.round(s);return s>=3600?`${Math.floor(s/3600)}:${String(Math.floor(s%3600/60)).padStart(2,"0")}`:`${Math.floor(s/60)} min`};
+    for(let k=0;k<=3;k++){const v=vMax*k/3;svg+=`<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${n(Math.round(v/1000))} mil</text>`}
+    (a.curtidas_top||[]).forEach(g=>{svg+=`<rect x="${X(g.de)}" y="${T}" width="${Math.max(X(g.ate)-X(g.de),2)}" height="${H-B-T}" fill="var(--accent)" opacity=".25"><title>${g.rotulo}: +${n(g.ganho)} curtidas</title></rect>`});
+    svg+=`<polyline fill="none" stroke="var(--deep)" stroke-width="2.5" points="${sr.map(p=>`${X(p.t)},${Y(p.espectadores)}`).join(" ")}"/>`;
+    if(a.pico)svg+=`<circle cx="${X(a.pico.t)}" cy="${Y(a.pico.espectadores)}" r="5" fill="var(--hot)"/><text x="${X(a.pico.t)}" y="${Y(a.pico.espectadores)-9}" text-anchor="${X(a.pico.t)>900?"end":"middle"}" style="fill:var(--hot);font-weight:700">pico</text>`;
+    if(a.menor)svg+=`<circle cx="${X(a.menor.t)}" cy="${Y(a.menor.espectadores)}" r="5" fill="var(--muted)"/>`;
+    for(let k=0;k<=5;k++){const t=tMax*k/5;svg+=`<text x="${X(t)}" y="${H-6}" text-anchor="middle">${ft(t)}</text>`}
+    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3><div class="chartbox"><svg viewBox="0 0 1000 200" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 2 min). Faixas amarelas: os trechos que mais ganharam curtidas.</p>`;
+  }
+  const ct=a.curtidas_top||[];
+  $("audBox").innerHTML=`<div class="audcards">
+    <div class="stat"><b>${a.pico?n(a.pico.espectadores):"–"}</b><span>pico de audiência${a.pico?" · aos "+esc(a.pico.rotulo):""}</span></div>
+    <div class="stat"><b>${a.menor?n(a.menor.espectadores):"–"}</b><span>menor audiência${a.menor?" · aos "+esc(a.menor.rotulo):""}</span></div>
+    <div class="stat"><b>${a.media?n(a.media):"–"}</b><span>média de espectadores</span></div>
+    <div class="stat"><b>${a.curtidas_ganhas!=null?"+"+n(a.curtidas_ganhas):"–"}</b><span>curtidas durante a captura</span></div></div>
+    ${ct.length?`<h3 class="sub">Momentos com mais curtidas</h3>${ct.map((g,i)=>`<p class="narr"><b>${i+1}º · ${esc(g.rotulo)}</b> +${n(g.ganho)} curtidas (${n(g.por_min)} por minuto)</p>`).join("")}`:""}
+    ${svg}`;
+}
+function renderSobre(c){
+  const s=c.sobre_live;$("sobreCard").hidden=!s||!s.n_analisadas;if($("sobreCard").hidden)return;
+  $("lSobre").textContent=c.fonte==="chat"?"Comentários bons e ruins sobre a live":"Comentários bons e ruins sobre o vídeo e o canal";
+  const lista=(xs,cls)=>xs.slice(0,15).map(x=>`<p class="quote" style="margin:6px 0">${esc(x.texto)}${x.vezes>1?` <b>· ${n(x.vezes)}×</b>`:""}</p>`).join("")||'<p class="hint">Nenhum.</p>';
+  $("sobre").innerHTML=`${s.pct_elogios!=null?`<div class="sent" style="height:18px"><i style="width:${s.pct_elogios}%;background:var(--deep)"></i><i style="width:${100-s.pct_elogios}%;background:var(--hot)"></i></div><p class="meta" style="margin:0 0 12px">${s.pct_elogios}% elogios · ${100-s.pct_elogios}% críticas, entre ${n(s.n_elogios+s.n_criticas)} mensagens que opinaram sobre ${c.fonte==="chat"?"a live":"o vídeo e o canal"}${s.fonte==="codigo"?" (classificação simples por palavras, sem IA)":""}</p>`:""}
+  <div class="bonsruins"><div><span class="big" style="color:var(--deep)">${n(s.n_elogios)}</span> mensagens de elogio${s.resumo_elogios?`<p><b>O que gostaram:</b> ${esc(s.resumo_elogios)}</p>`:""}${lista(s.elogios)}</div>
+  <div class="ruim"><span class="big" style="color:var(--hot)">${n(s.n_criticas)}</span> mensagens de crítica${s.resumo_criticas?`<p><b>O que não gostaram:</b> ${esc(s.resumo_criticas)}</p>`:""}${lista(s.criticas)}</div></div>`;
+}
+function renderTemas(c){
+  const t=c.temas_video||[];$("temasCard").hidden=!t.length;if(!t.length)return;
+  $("temas20").innerHTML=t.map((x,i)=>`<div class="tema20"><span class="i">${i+1}</span><span><b>${esc(x.tema)}</b><br><span class="hint" style="margin:0">${esc(x.por_que||"")}</span>${x.evidencia?`<br><span class="quote">${esc(x.evidencia)}</span>`:""}</span><span style="text-align:right"><span class="badge ai">${esc(x.formato||"")}</span><br><b class="f-${esc(String(x.forca||"").toLowerCase())}" style="font-size:12px">força ${esc(x.forca||"–")}</b></span></div>`).join("");
+}
 function renderPauta(c){
   const p=c.pauta||[];$("pautaCard").hidden=!p.length&&!(c.candidatos||[]).length;
   if($("pautaCard").hidden)return;
@@ -360,11 +488,12 @@ function renderCanal(k){
 async function loadHist(){
   try{
     const l=await (await fetch("/api/historico")).json();
-    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} ${x.fonte==="chat"?"mensagens do chat":"comentários"} · ${x.n_momentos} momentos${x.taxa_engajamento!=null?" · engaj. "+String(x.taxa_engajamento).replace(".",",")+"%":""}${x.com_ia?" · com IA":""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button><button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhum vídeo analisado ainda.</p>';
+    $("hist").innerHTML=l.length?l.map(x=>`<div class="hrow"><div><div class="t">${esc(x.titulo)}${x.demo?' <span class="badge demo">fictício</span>':""}</div><div class="d">${new Date(x.criado_em*1000).toLocaleString("pt-BR")} · ${n(x.total)} ${x.fonte==="chat"?"mensagens do chat":"comentários"} · ${x.n_momentos} momentos${x.taxa_engajamento!=null?" · engaj. "+String(x.taxa_engajamento).replace(".",",")+"%":""}${x.com_ia?" · com IA":""}${x.nota!=null?` · <b>nota ${br(x.nota)}</b>`:""}${!x.versao_nova?' · <span style="color:var(--muted)">versão antiga</span>':""}</div></div><button class="linkbtn" data-open="${esc(x.id)}">Abrir</button>${!x.versao_nova&&x.fonte!=="chat"&&x.link&&x.link!=="demo"?`<button class="linkbtn" data-redo="${esc(x.link)}" data-tit="${esc(x.titulo)}">Refazer</button>`:""}<button class="linkbtn del" data-del="${esc(x.id)}">Apagar</button></div>`).join(""):'<p class="hint">Nenhum vídeo analisado ainda.</p>';
   }catch(e){$("hist").innerHTML='<p class="hint">Não consegui carregar o histórico.</p>'}
 }
 $("hist").onclick=async e=>{
-  const o=e.target.dataset.open,d=e.target.dataset.del;
+  const o=e.target.dataset.open,d=e.target.dataset.del,r=e.target.dataset.redo;
+  if(r){modo("com");$("link").value=r;$("titulo").value="";window.scrollTo({top:0,behavior:"smooth"});start(r);return}
   if(o){show(await (await fetch("/api/historico/"+o)).json())}
   if(d){if(e.target.dataset.armed!=="1"){e.target.dataset.armed="1";e.target.textContent="Confirmar?";return}await fetch("/api/historico/"+d,{method:"DELETE"});loadHist()}
 };
@@ -427,12 +556,12 @@ window.pararOuvir = () => {
 window.ouvirLive = async (cid) => {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return msg("Use o Chrome ou o Edge no computador para ouvir a narração.");
   try {
-    msg("Escolha a ABA da live e marque “Compartilhar áudio da guia”...");
+    msg("Escolha “Esta guia” (a live está tocando aqui) e deixe “Compartilhar áudio da guia” ligado...");
     stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { suppressLocalAudioPlayback: false },
-      systemAudio: "exclude", selfBrowserSurface: "exclude", preferCurrentTab: false, surfaceSwitching: "include" });
+      systemAudio: "exclude", preferCurrentTab: true, surfaceSwitching: "include" });
     const at = stream.getAudioTracks()[0];
     if (!at) { stream.getTracks().forEach(t => t.stop()); stream = null;
-      return msg("Sem áudio: compartilhe uma ABA do Chrome (não a tela) e marque “Compartilhar áudio da guia”."); }
+      return msg("Sem áudio: escolha uma ABA do Chrome (não a tela inteira) e deixe ligado “Compartilhar áudio da guia”."); }
     msg("Preparando o modelo de voz...");
     await carregarModelo();
     ctx = new AudioContext({ sampleRate: 16000 });
