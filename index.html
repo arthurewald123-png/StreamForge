@@ -137,6 +137,7 @@ h3.sub{font-size:18px;margin-top:18px}
 .mf.ok .selo{border-color:#1d7a46;color:#1d7a46}
 .mfbar{position:relative;height:10px;background:var(--bg);border:1px solid var(--line);margin-top:4px}.mfbar i{display:block;height:100%;background:var(--muted)}.mf.ok .mfbar i{background:#1d7a46}
 .mfbar .linha60{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.relogio{font-size:15px;border-left:4px solid var(--hot);padding:4px 10px;background:color-mix(in srgb,var(--hot) 7%,transparent)}
 </style>
 </head>
 <body>
@@ -328,6 +329,8 @@ function renderCap(c){
   const vivo=c.status==="capturando"||c.status==="analisando";
   el.innerHTML=`<h3>${vivo?'<span class="dot"></span>':""}${esc(c.titulo||"Live")} <span class="badge ${c.status==="erro"?"demo":"code"}">${esc(c.status)}</span></h3>
   <div class="status ${c.status==="erro"?"err":""}">${vivo?'<span class="spin"></span>':""}${esc(c.etapa||"")}</div>
+  ${c.inicio_live&&c.status==="capturando"?(()=>{const ag=Date.now()/1000,noAr=ag-c.inicio_live,capIni=Math.max(0,c.criado_em-c.inicio_live),hi=new Date(c.inicio_live*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+    return `<div class="relogio">⏱ Live no ar há <b>${fT(noAr)}</b> (começou às ${hi})${capIni>60?` · a captura começou aos <b>${fT(capIni)}</b> da live`:""}<br><span class="hint" style="margin:0">Todos os horários do site seguem o relógio da live, igual à gravação que fica no canal.</span></div>`})():""}
   <div class="capstats"><span><b>${n(c.n||0)}</b> mensagens</span><span><b>${n(c.minutos||0)}</b> minutos</span><span><b>${n(c.unidades||0)}</b> de ${n(c.orcamento||0)} unidades de cota</span>${c.espectadores?`<span><b>${n(c.espectadores)}</b> assistindo agora</span>`:""}</div>
   ${vals.length?`<div class="spark" title="mensagens por minuto">${vals.map(v=>`<i style="height:${Math.max(2,v/mx*100)}%"></i>`).join("")}</div><span class="hint" style="margin:0">mensagens por minuto${N>120?" (últimos 120 minutos)":""}</span>`:""}
   ${(c.ultimas||[]).length&&c.status==="capturando"?`<div>${c.ultimas.map(t=>`<p class="quote">${esc(t)}</p>`).join("")}</div>`:""}
@@ -363,6 +366,7 @@ function show(c){
   if(chat){$("kEng").textContent=n(mt.pico_por_minuto);$("kLk").textContent=n(mt.minutos);$("kCm").textContent=n(mt.superchats)}
   else{$("kEng").textContent=br(mt.taxa_engajamento)+"%";$("kLk").textContent=br(mt.likes_por_mil);$("kCm").textContent=br(mt.comentarios_por_mil)}
   $("lResumo").textContent=chat?"Resumo da live":"Resumo do vídeo";
+  if(chat&&c.linha&&c.linha.length){const de=c.offset||0,ate=de+c.linha.length*c.passo;$("rtitle").textContent+=` · chat capturado de ${fT(de)} a ${fT(ate)} da live`}
   renderResumo(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
   renderPauta(c);
   renderTempo(c);renderPV(c);
