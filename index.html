@@ -301,6 +301,7 @@ label{font-weight:700}
 .modo.on{border-bottom-color:var(--accent)}
 .wrap{padding-top:0}body{overflow-x:hidden}
 .posjogo{border-left:6px solid #000;background:#F2F2F2;padding:10px 14px;margin:12px 0;font-size:15px}
+.mod{border:2px solid var(--ink,#000);margin:6px 0}.modl{display:flex;justify-content:space-between;gap:14px;padding:9px 12px;border-bottom:1px solid #ddd}.modl:last-child{border-bottom:0}.spamtx{font-weight:700;color:var(--hot,#E10600)}.modt{white-space:nowrap;font-size:14px}.modt code{background:#111;color:#FFD100;padding:2px 6px}
 </style>
 </head>
 <body>
@@ -538,6 +539,14 @@ const FASES_R=[["tudo","Tudo"],["10min","Últimos 10 min"],["pre","Pré-jogo"],[
 const MARCOS=[["comecou","▶ Começou o jogo"],["intervalo","⏸ Intervalo"],["segundo","▶ 2º tempo"],["fim","■ Fim de jogo"]];
 function linkT(vid,t){return t!=null&&vid?` <a href="https://youtu.be/${vid}?t=${Math.max(0,t-20)}" target="_blank" rel="noopener">▶ assistir</a>`:""}
 function etapa(n,nome,txt,tag){return `<div class="etq"><span class="etn">${n}</span><b>${nome}</b><span class="hint" style="margin:0">${txt}</span>${tag==="ok"?'<span class="tag ok">funciona hoje</span>':tag==="ia"?'<span class="tag ia">funciona hoje · usa IA</span>':'<span class="tag prop">proposta / evolução</span>'}</div>`}
+function modHTML(ms){
+  const tit=`<div class="sub2">🚫 Possíveis spams <span class="hint" style="margin:0">para a moderação revisar e, se quiser, bloquear no YouTube</span></div>`;
+  if(!ms.length)return tit+'<p class="hint">Nenhum spam aparente até agora (link/propaganda, flood da mesma pessoa ou texto copiado em corrente).</p>';
+  const termos=[...new Set(ms.map(m=>m.termo).filter(Boolean))].join(", ");
+  return tit+`<div class="mod">${ms.map(m=>`<div class="modl"><div><span class="spamtx">“${esc(m.texto)}”</span><br><span class="hint" style="margin:0">${esc(m.motivo)} · ${n(m.n)} mensagens de ${n(m.pessoas)} pessoa${m.pessoas>1?"s":""} · desde ${fC(m.t)}</span></div>
+    <div class="modt">bloquear: <code>${esc(m.termo)}</code> <button class="linkbtn" data-copiar="${esc(m.termo)}">copiar</button></div></div>`).join("")}</div>
+  <p class="hint">Termos sugeridos: <b>${esc(termos)}</b> <button class="linkbtn" data-copiar="${esc(termos)}">copiar todos</button><br>
+  No YouTube Studio: Configurações → Comunidade → Palavras bloqueadas. Mensagens com esses termos passam a ficar retidas. O site só sugere: a moderação confere antes, para não bloquear torcedor de verdade.</p>`}
 function radarHTML(r,o){
   if(!r||r.vazio)return `<p class="hint">${esc((r&&r.aviso)||"Ainda não chegaram mensagens suficientes para o Radar.")}</p>${o.live?marcosHTML(r||{},o):""}`;
   const vid=r.video_id,tm=r.termometro||{},q=r.quadros||{},mxs=Math.max(1,...(tm.serie||[1]));
@@ -559,6 +568,7 @@ function radarHTML(r,o){
       <b>${br(tm.x)}x o normal</b> <span class="hint" style="margin:0">(normal da janela: ${br(tm.normal)} por minuto)</span>${tm.alerta?`<div class="alerta">🔥 Chat ${br(tm.x)}x acima do normal agora</div>`:""}</div>
       <div class="spk">${(tm.serie||[]).map((v,i)=>`<i title="${fC((tm.serie_inicio||0)+i*60)}: ${v} msgs" style="height:${Math.max(3,v/mxs*100)}%;${v>=2*tm.normal?"background:var(--hot)":""}"></i>`).join("")}</div></div>
     ${(r.alertas||[]).length?`<div class="sub2">Picos do chat (2x o normal ou mais)</div><div class="alst">${r.alertas.slice(0,6).map(a=>`<div><b>${fC(a.t)}</b> · ${n(a.msgs)} msgs · <b style="color:var(--hot)">${br(a.x)}x</b>${linkT(vid,a.t)}<br><span class="hint" style="margin:0">${a.exemplos.slice(0,3).map(esc).join(" · ")}</span></div>`).join("")}</div>`:""}
+    ${r.moderacao?modHTML(r.moderacao):""}
     ${o.live?marcosHTML(r,o):(Object.keys(r.marcos||{}).length?`<p class="hint">Marcadores: ${MARCOS.filter(([k])=>r.marcos[k]).map(([k,l])=>`${l.slice(2)} ${fC(r.marcos[k].t)}`).join(" · ")}</p>`:"")}
   </section>
 
@@ -667,7 +677,7 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;const d=b.dataset;
-  if(d.copiar){navigator.clipboard&&navigator.clipboard.writeText(d.copiar);b.textContent="copiado ✓";setTimeout(()=>b.textContent="copiar",1500);return}
+  if(d.copiar){navigator.clipboard&&navigator.clipboard.writeText(d.copiar);const o0=b.textContent;b.textContent="copiado ✓";setTimeout(()=>b.textContent=o0,1500);return}
   if(d.telao){const r=window.RDADOS[d.alvo];if(r&&r.quadros)telao(d.telao,r.quadros[d.telao]);return}
   if(d.marco){b.disabled=true;try{await fetch(`/api/live/${d.alvo}/marcar`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({marco:d.marco})})}catch(_){}clearTimeout(window.radarTimer[d.alvo]);radarLive(d.alvo);return}
   if(d.brief){const st=document.getElementById("bst_"+d.alvo);b.disabled=true;st.innerHTML='<span class="spin"></span> A IA está escrevendo o briefing (uns 10 a 30 segundos)...';

@@ -1211,6 +1211,14 @@ def capturar_demo(c):
             com["autores"][quem] = com["autores"].get(quem, 0) + 1
             if rnd.random() < .12:
                 com["membros_msgs"] += 1
+        # exemplos de spam para a moderação: flood de uma pessoa e uma "corrente" copiada por várias
+        if minuto in (8, 9, 40):
+            for j in range(6):
+                c["msgs"].append({"t": minuto * 60 + 5 + j * 8, "texto": "SIGAM MEU CANAL SIGAM MEU CANAL", "a": anonimo("floodador1")})
+        if minuto in (33, 34):
+            for j in range(4):
+                c["msgs"].append({"t": minuto * 60 + 10 + j * 11, "texto": "Quem curtir essa mensagem ganha sorte no jogo, copia e cola no chat senão dá azar",
+                                  "a": anonimo(f"corrente{minuto}{j}")})
         if minuto in falas:
             t = falas[minuto]
             c["narracao"].append({"t": minuto * 60 + 20, "rotulo": fmt_tempo(minuto * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)})
@@ -2065,6 +2073,68 @@ def limpar_msgs(msgs):
     return out, spam, flood
 
 
+CORRENTE = re.compile(r"copi[ae] e cola|cola no chat|manda (pra|para) \d+|compartilh\w*|sen[aã]o (d[aá]|vai)", re.I)
+STOP_MOD = {"que", "não", "nao", "pra", "para", "com", "uma", "isso", "esse", "essa", "mais", "muito", "aqui", "porque", "quando", "vocês", "voces", "tudo", "todo", "como", "kkkk", "kkk"}
+
+
+def termo_bloqueio(tx, link):
+    """Sugere o termo para a lista de palavras bloqueadas do YouTube."""
+    if link:
+        u = re.search(r"https?://([^/\s]+)|(www\.[^\s/]+)|([\w-]+\.com\b)", tx, re.I)
+        if u:
+            return next(g for g in u.groups() if g).lower()
+        m = SPAM.search(tx)
+        return m.group(0).lower() if m else tx[:30].lower()
+    c = CORRENTE.search(tx)
+    if c:
+        return c.group(0).lower()
+    pal = re.findall(r"[\wÀ-ÿ@]+", tx.lower())
+    return " ".join(pal[:4]) if pal else normaliza(tx)[:30]
+
+
+def possiveis_spams(msgs, k=10):
+    """Mensagens que parecem spam, para a moderação revisar e, se quiser, bloquear no YouTube.
+    Três sinais: link/propaganda; a mesma pessoa repetindo a mesma frase muitas vezes (flood);
+    o mesmo texto longo copiado por várias pessoas (corrente). Não mostra nome de ninguém."""
+    g = {}
+    for m in msgs:
+        tx = (m.get("texto") or "").strip()
+        if not tx:
+            continue
+        key = normaliza(tx)[:160]
+        x = g.setdefault(key, {"texto": tx[:160], "n": 0, "por": collections.defaultdict(list), "t": m.get("t", 0),
+                               "link": bool(SPAM.search(tx))})
+        x["n"] += 1
+        x["por"][m.get("a") or "?"].append(m.get("t", 0))
+    out = []
+    for x in g.values():
+        pessoas = len(x["por"])
+        # flood: a mesma pessoa mandando a mesma frase 4+ vezes em 2 minutos
+        rajada = 0
+        for a, ts_ in x["por"].items():
+            if a == "?":
+                continue
+            ts_ = sorted(ts_)
+            j = 0
+            for i in range(len(ts_)):
+                while ts_[i] - ts_[j] > 120:
+                    j += 1
+                rajada = max(rajada, i - j + 1)
+        motivos = []
+        if x["link"]:
+            motivos.append("link ou propaganda")
+        if rajada >= 5:
+            motivos.append(f"a mesma pessoa mandou {rajada} vezes em 2 minutos")
+        if pessoas >= 3 and (CORRENTE.search(x["texto"]) or len(x["texto"]) >= 70):
+            motivos.append(f"corrente copiada por {pessoas} pessoas")
+        if not motivos:
+            continue
+        out.append({"texto": x["texto"], "n": x["n"], "pessoas": pessoas, "t": x["t"], "rotulo": fmt_tempo(x["t"]),
+                    "motivo": "; ".join(motivos), "termo": termo_bloqueio(x["texto"], x["link"])})
+    out.sort(key=lambda o: -o["n"])
+    return out[:k]
+
+
 def grupos_perguntas(msgs, k=10):
     grupos = []  # cada grupo: tokens, n, exemplo, t
     for m in msgs:
@@ -2310,7 +2380,7 @@ def radar(msgs, de=None, ate=None, nomes_jogo=(), comunidade=None, narracao=None
                            "serie": serie[-60:], "serie_inicio": mins[-60:][0] * 60 if mins else 0, "alerta": agora >= 2 * normal and agora >= 10},
             "alertas": alertas, "ranking": ranking[:14], "com_tema_pct": round(100 * com_tema / N), "ascensao": asc, "nuvem": nuvem,
             "reacoes": reacoes, "picos_reacao": picos_reac[:6], "perguntas": perguntas, "bordoes": bords, "quadros": quadros,
-            "social": social, "sugestoes_apresentador": sugestoes}
+            "social": social, "sugestoes_apresentador": sugestoes, "moderacao": possiveis_spams(todas)}
 
 
 FASES = [("pre", "Pré-jogo", None, "comecou"), ("t1", "1º tempo", "comecou", "intervalo"), ("int", "Intervalo", "intervalo", "segundo"),
