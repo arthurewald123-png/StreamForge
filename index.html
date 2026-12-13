@@ -300,6 +300,7 @@ label{font-weight:700}
 .telao{background:linear-gradient(100deg,#000 0 84%,var(--grama) 84% 86%,var(--accent) 86% 90%,#000 90%)}.telao .tbox{max-width:min(980px,76vw)}
 .modo.on{border-bottom-color:var(--accent)}
 .wrap{padding-top:0}body{overflow-x:hidden}
+.posjogo{border-left:6px solid #000;background:#F2F2F2;padding:10px 14px;margin:12px 0;font-size:15px}
 </style>
 </head>
 <body>
@@ -965,11 +966,13 @@ function renderResumo(c){
     const X=t=>L+(W-L-R)*(t-jA.a)/(jA.b-jA.a),Y=v=>H-B-(H-B-T)*v/vMax;
     for(let k=0;k<=3;k++){const v=vMax*k/3;svg+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v>=1000?n(Math.round(v/1000))+" mil":n(Math.round(v))}</text>`}
     (a.curtidas_top||[]).slice(0,3).forEach(g=>{svg+=`<rect x="${X(g.de)}" y="${T}" width="${Math.max(X(g.ate)-X(g.de),3)}" height="${H-B-T}" fill="var(--accent)" opacity=".3"><title>${g.rotulo}: +${n(g.ganho)} curtidas</title></rect>`});
+    const fj=c.fim_jogo;
+    if(fj&&fj.t<sr[sr.length-1].t){const x0=Math.max(L,X(fj.t));svg+=`<rect x="${x0}" y="${T}" width="${Math.max(0,W-R-x0)}" height="${H-B-T}" fill="#000" opacity=".06"/><line x1="${x0}" x2="${x0}" y1="${T-6}" y2="${H-B}" stroke="#000" stroke-width="2" stroke-dasharray="5 4"/><text x="${x0-6}" y="${H-B-8}" text-anchor="end" style="fill:#000;font-weight:800;font-size:13px">fim do jogo ${fC(fj.t)}</text><text x="${x0+6}" y="${H-B-8}" style="fill:var(--muted);font-weight:600;font-size:12px">pós-jogo</text>`}
     svg+=`<polyline fill="none" stroke="var(--deep)" stroke-width="2.5" stroke-linejoin="round" points="${sr.map(p=>`${X(p.t)},${Y(p.espectadores)}`).join(" ")}"/>`;
     if(a.pico){const x=X(a.pico.t);svg+=`<circle cx="${x}" cy="${Y(a.pico.espectadores)}" r="5.5" fill="var(--hot)"/><text x="${x}" y="${Y(a.pico.espectadores)-10}" text-anchor="${x>880?"end":x<120?"start":"middle"}" style="fill:var(--hot);font-weight:700;font-size:13px">pico ${n(a.pico.espectadores)} · ${fC(a.pico.t)}</text>`}
     if(a.menor){const x=X(a.menor.t);svg+=`<circle cx="${x}" cy="${Y(a.menor.espectadores)}" r="5" fill="var(--muted)"/><text x="${x}" y="${Y(a.menor.espectadores)+18}" text-anchor="${x>880?"end":x<120?"start":"middle"}" style="fill:var(--muted);font-weight:700;font-size:12px">menor ${n(a.menor.espectadores)} · ${fC(a.menor.t)}</text>`}
     svg+=eixoX(jA,X,H-6);
-    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3>${faixaLive(jA,"audiência medida")}<div class="chartbox"><svg viewBox="0 0 1000 230" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 1 min). Faixas amarelas: os trechos que mais ganharam curtidas.</p>`;
+    svg=`<h3 class="sub">Pessoas assistindo ao longo da live</h3>${faixaLive(jA,"audiência medida")}<div class="chartbox"><svg viewBox="0 0 1000 230" role="img" aria-label="Espectadores ao longo da live">${svg}</svg></div><p class="hint" style="margin-top:2px">Linha: espectadores ao vivo (medidos a cada 1 min). Faixas amarelas: os trechos que mais ganharam curtidas.${c.fim_jogo?" Área cinza: depois do fim do jogo.":""}</p>`;
   }
   const ct=a.curtidas_top||[];
   $("audBox").innerHTML=`<div class="audcards">
@@ -977,6 +980,7 @@ function renderResumo(c){
     <div class="stat"><b>${a.menor?n(a.menor.espectadores):"–"}</b><span>menor audiência${a.menor?" · aos "+esc(a.menor.rotulo):""}</span></div>
     <div class="stat"><b>${a.media?n(a.media):"–"}</b><span>média de espectadores</span></div>
     <div class="stat"><b>${a.curtidas_ganhas!=null?"+"+n(a.curtidas_ganhas):"–"}</b><span>curtidas durante a captura</span></div></div>
+    ${c.fim_jogo&&c.fim_jogo.queda_pct!=null?`<div class="posjogo"><b>Fim do jogo aos ${fC(c.fim_jogo.t)}</b> (${esc(c.fim_jogo.fonte)}). Depois disso, a audiência foi de ${n(c.fim_jogo.aud_no_fim)} para ${n(c.fim_jogo.aud_final)} (−${c.fim_jogo.queda_pct}%) em ${c.fim_jogo.minutos} min. <b>Isso é normal</b>: o jogo acabou e o público vai embora. Essa queda não entra na nota nem nas listas de quem saiu.${c.fim_jogo.provavel?" <i>Detectado pela curva de audiência; se estiver errado, use o botão “Fim de jogo” na próxima captura.</i>":""}</div>`:""}
     ${detCurtidasLista(c)}
     ${detSaidas(c)}
     ${svg}`;

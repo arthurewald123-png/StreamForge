@@ -1186,18 +1186,21 @@ def capturar_demo(c):
     extra = {23: 6000, 24: 2500, 51: 2500, 52: 900, 64: 1500, 78: 3000, 79: 1200, 35: 700, 88: 800, 12: 600, 99: 1800}
     likes = 2000
     c.setdefault("narracao", [])
-    for minuto in range(100):
+    pos = ["acabou", "FIM DE JOGO", "acabouuu", "valeu Cazé", "boa noite chat", "que jogo", "vitória merecida", "até a próxima", "tchau chat"]
+    for minuto in range(112):
         if ao_vivo and (c.get("parar") or c.get("cancelado")):
             break
-        k = 40 + rnd.randint(0, 20)
+        k = 40 + rnd.randint(0, 20) if minuto < 100 else max(8, 90 - 7 * (minuto - 100))
+        if minuto >= 100:
+            fase = pos
         for p in picos:
             if abs(minuto - p) <= 1:
                 k += 260 if minuto == p else 90
-        fase = next((v for r, v in fases.items() if minuto in r), None)
+        fase = next((v for r, v in fases.items() if minuto in r), None) if minuto < 100 else pos
         for _ in range(k):
             if any(abs(minuto - p) <= 1 for p in picos) and rnd.random() < .7:
                 texto = rnd.choice(picos[min(picos, key=lambda p: abs(p - minuto))])
-            elif fase and rnd.random() < .45:
+            elif fase and rnd.random() < (.85 if minuto >= 100 else .45):
                 texto = rnd.choice(fase)
             else:
                 texto = rnd.choice(base)
@@ -1211,14 +1214,16 @@ def capturar_demo(c):
         if minuto in falas:
             t = falas[minuto]
             c["narracao"].append({"t": minuto * 60 + 20, "rotulo": fmt_tempo(minuto * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)})
-        esp = 60000 + 900 * minuto - (25000 if 46 <= minuto <= 60 else 0) + (30000 if 22 <= minuto <= 30 else 0) + (15000 if 50 <= minuto <= 54 else 0)
+        esp = 60000 + 900 * min(minuto, 99) - (25000 if 46 <= minuto <= 60 else 0) + (30000 if 22 <= minuto <= 30 else 0) + (15000 if 50 <= minuto <= 54 else 0)
+        if minuto >= 100:
+            esp = int(esp * (1 - 0.065 * (minuto - 99)))  # pós-jogo: o público vai embora
         likes += 120 + extra.get(minuto, 0) + rnd.randint(0, 80)
         c.setdefault("serie", []).append({"t": minuto * 60, "espectadores": esp, "likes": likes, "views": 150000 + 4000 * minuto})
         c["minutos"] = minuto + 1
         if ao_vivo:
             c["espectadores"] = esp
             c["ultimas"] = [m["texto"] for m in c["msgs"][-6:]]
-            c["etapa"] = f"Live fictícia rodando: minuto {minuto + 1} de 100 (1 minuto a cada 3 segundos)"
+            c["etapa"] = f"Live fictícia rodando: minuto {minuto + 1} de 112 (1 minuto a cada 3 segundos; o jogo acaba no 99)"
             time.sleep(3)
     if c.get("cancelado"):
         return
@@ -1482,9 +1487,53 @@ def filtrar_sobre_live(sl, nomes_jogo):
     return sl
 
 
-def resumo_audiencia(serie):
+FIM_CHAT = re.compile(r"fim de jogo|fim do jogo|fim da partida|final de jogo|acabou o jogo|acabou a partida|\bacabo+u+\b|apitou|terminou|"
+                      r"[eé] campe[aã]o|campe[aã]o+|vit[oó]ria|game over|\bgg\b", re.I)
+
+
+def fim_do_jogo(serie, marcos=None, narracao=None, msgs=None):
+    """Quando o jogo acabou. Depois disso a audiência cai naturalmente: isso não é sinal de live ruim.
+    Ordem de confiança: marcador que a pessoa apertou > narração > chat > queda contínua no fim da audiência."""
     pts = [p for p in serie or [] if p.get("espectadores")]
+    if marcos and marcos.get("fim") is not None:
+        t, fonte, prov = marcos["fim"], "você marcou o fim de jogo", False
+    else:
+        t = next((x["t"] for x in narracao or [] if "FIM DE JOGO" in (x.get("eventos") or [])), None)
+        fonte, prov = "a narração disse que o jogo acabou", False
+        if t is None and msgs:
+            por_min, fim_min = collections.Counter(m["t"] // 60 for m in msgs), collections.Counter()
+            for m in msgs:
+                if FIM_CHAT.search(m["texto"]):
+                    fim_min[m["t"] // 60] += 1
+            ult = max(por_min) if por_min else 0
+            cand = [mi for mi, v in fim_min.items() if v >= 12 and v >= 0.12 * por_min[mi] and mi >= 0.5 * ult]
+            if cand:
+                t, fonte = min(cand) * 60, "o chat começou a falar que o jogo acabou"
+        if t is None and len(pts) >= 15:
+            vals = [p["espectadores"] for p in pts]
+            ini = int(0.6 * len(vals))
+            k = max(range(ini, len(vals)), key=lambda i: vals[i])  # maior audiência do trecho final
+            passos = list(zip(vals[k:], vals[k + 1:]))
+            caindo = sum(1 for a, b in passos if b < a) / max(len(passos), 1)
+            if len(vals) - k >= 4 and vals[-1] <= 0.75 * vals[k] and caindo >= 0.7:  # dali até o fim, só foi embora gente
+                t, fonte, prov = pts[k]["t"], "a audiência só caiu do fim até o encerramento (provável fim do jogo)", True
+    if t is None:
+        return None
+    out = {"t": t, "rotulo": fmt_tempo(t), "fonte": fonte, "provavel": prov}
+    depois = [p for p in pts if p["t"] >= t]
+    if len(depois) >= 2:
+        a, b = depois[0]["espectadores"], depois[-1]["espectadores"]
+        out.update(aud_no_fim=a, aud_final=b, queda_pct=round(100 * (a - b) / a) if a else 0, minutos=round((depois[-1]["t"] - t) / 60))
+    return out
+
+
+def resumo_audiencia(serie, fim=None):
+    todos = [p for p in serie or [] if p.get("espectadores")]
+    corte = fim["t"] + 30 if fim else None
+    pts = [p for p in todos if corte is None or p["t"] <= corte] or todos
     out = {}
+    if fim and len(pts) < len(todos):
+        out["pos_jogo"] = fim
     if pts:
         meio = [p for p in pts if p["t"] >= 300] or pts  # ignora os primeiros 5 min (live ainda enchendo)
         top, low = max(pts, key=lambda p: p["espectadores"]), min(meio, key=lambda p: p["espectadores"])
@@ -1569,9 +1618,13 @@ def clamp(x, a=0.0, b=10.0):
 
 def metricas_quant(res):
     """Cada métrica: nota 0-10 com a conta escrita. Sem dados suficientes, a métrica fica fora (não é inventada)."""
-    serie = [p for p in res.get("serie") or [] if p.get("espectadores")]
+    fim = res.get("fim_jogo")
+    serie = [p for p in res.get("serie") or [] if p.get("espectadores") and (not fim or p["t"] <= fim["t"] + 30)]
     aud, mt, cm = res.get("audiencia") or {}, res.get("metricas") or {}, res.get("comunidade") or {}
     out, fora = {}, []
+    if fim and fim.get("queda_pct") is not None:
+        fora.append(f"Pós-jogo: o jogo acabou aos {fim['rotulo']} ({fim['fonte']}). Depois disso a audiência caiu {fim['queda_pct']}% "
+                    f"em {fim.get('minutos', 0)} min, o que é normal no fim de uma live. Essa queda NÃO entra na retenção, na estabilidade nem no crescimento.")
     dur_min = len(serie)
     if len(serie) < 10:
         fora.append(f"Retenção, estabilidade e crescimento: precisam de 10 minutos ou mais de audiência medida (foram {len(serie)})")
@@ -1582,7 +1635,7 @@ def metricas_quant(res):
         r_med, r_fim = media / pico, fim / pico
         r = 0.6 * r_med + 0.4 * r_fim
         out["retencao"] = {"nota": clamp((r - 0.40) / 0.55 * 10),
-                           "conta": f"em média {round(100 * r_med)}% do pico ficou assistindo e {round(100 * r_fim)}% ainda estava no fim "
+                           "conta": f"em média {round(100 * r_med)}% do pico ficou assistindo e {round(100 * r_fim)}% ainda estava no {'fim do jogo' if fim else 'fim'} "
                                     f"(pico {n_br(pico)}). 40% = 0 · 95% = 10. Aproximada: a retenção real só o dono do canal vê."}
         cv = statistics.pstdev(esp) / media
         quedas = [(a - b) / a for a, b in zip(esp, esp[1:]) if b < a]
@@ -1929,7 +1982,8 @@ def analisar_captura(c):
             info["views"] = ult["views"]
     res = analisar_chat(info, c["msgs"], c["por_minuto"])
     res["serie"] = serie
-    res["audiencia"] = resumo_audiencia(res["serie"])
+    res["fim_jogo"] = fim_do_jogo(serie, c.get("marcos"), c.get("narracao"), c["msgs"])
+    res["audiencia"] = resumo_audiencia(res["serie"], res["fim_jogo"])
     if res["audiencia"].get("views") and not info.get("views"):
         info["views"] = res["audiencia"]["views"]
     res["comunidade"] = resumo_comunidade(c, res)
@@ -2406,7 +2460,7 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-VERSAO = 8  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+VERSAO = 9  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
 
 
 def completar(x):
@@ -2474,6 +2528,12 @@ def completar(x):
             x["audiencia"] = {}
             notas.append("sem audiência, curtidas e saídas de público: na época o site ainda não media isso")
         x["nota"] = nota_engajamento(x, ia)
+        if chat and x.get("serie") and "fim_jogo" not in x:
+            x["fim_jogo"] = fim_do_jogo(x["serie"], x.get("marcos"), x.get("narracao"), None)
+            aud_old = x.get("audiencia") or {}
+            x["audiencia"] = {**aud_old, **resumo_audiencia(x["serie"], x["fim_jogo"])}
+            if x["fim_jogo"]:
+                notas.append(f"fim do jogo detectado aos {x['fim_jogo']['rotulo']}: a queda de público depois disso saiu da nota")
         if chat and not x.get("radar"):
             off_, passo_ = x.get("offset", 0), 60
             ms = [{"t": off_ + int(i) * passo_ + 30, "texto": t} for i, txs in (x.get("textos_por_barra") or {}).items() for t in txs]
