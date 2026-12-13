@@ -588,7 +588,8 @@ function radarHTML(r,o){
 
   <section class="etapa">${etapa(3,"Direcionar","sugestões para a produção validar","ia")}
     ${(r.sugestoes_apresentador||[]).length?`<div class="sub2">🎙️ Sugestão de fala para o apresentador <span class="hint" style="margin:0">(montada pelo código a partir do que está subindo)</span></div>${r.sugestoes_apresentador.map(s=>`<p class="fala">“${esc(s)}” <button class="linkbtn" data-copiar="${esc(s)}">copiar</button></p>`).join("")}`:""}
-    <div class="sub2">📝 Mini briefing com IA <span class="hint" style="margin:0">(só gera quando você clica, para não gastar cota)</span></div>
+    <div class="sub2">📝 Mini briefing com IA <span class="hint" style="margin:0">${o.live?"(sai sozinho a cada 10 minutos enquanto a live roda; também dá para gerar na hora)":"(gera quando você clica)"}</span></div>
+    ${o.live?`<label class="hint" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" data-autobrief="${esc(o.alvo)}" ${window.AUTOB[o.alvo]!==false?"checked":""}> Briefing automático a cada 10 min${window.PROXB&&window.PROXB[o.alvo]?` · próximo por volta de ${new Date(window.PROXB[o.alvo]).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:""}</label>`:""}
     <div class="row">${(o.live?[["agora","⚡ Briefing agora (últimos 10 min)"],["pre","Pré-jogo"],["intervalo","Intervalo (1º tempo)"],["pos","Pós-jogo (tudo)"]]:[["pos","Pós-jogo (tudo)"],["intervalo","Intervalo (1º tempo)"]]).map(([k,l],i)=>`<button class="btn ${i?"alt":""}" data-brief="${k}" data-alvo="${esc(o.alvo)}" data-modo="${o.live?"live":"hist"}">${l}</button>`).join("")}</div>
     <div class="briefst" id="bst_${esc(o.alvo)}"></div>
     ${brief.length?brief.map(b=>briefHTML(b,vid)).join(""):'<p class="hint">Nenhum briefing gerado ainda.</p>'}
@@ -637,9 +638,21 @@ async function radarLive(cid){
     const d=document.createElement("div");el.appendChild(d);pintarRadar(d,{...r,marcos:r.marcos||st.marcos||{}},{live:true,alvo:cid,janelas:FASES_R.map(f=>f[0]),briefings:st.briefings||[]});
     if(st.status!=="capturando"){delete window.radarTimer[cid];return}
   }catch(e){}
+  autoBriefing(cid);
   window.radarTimer[cid]=setTimeout(()=>radarLive(cid),30000);
 }
 window.radarTimer={};
+window.AUTOB={};window.PROXB={};
+async function autoBriefing(cid){
+  if(window.AUTOB[cid]===false)return;
+  const agora=Date.now();
+  if(!window.PROXB[cid]){window.PROXB[cid]=agora+10*60*1000;return}  // o primeiro sai 10 min depois de abrir
+  if(agora<window.PROXB[cid])return;
+  window.PROXB[cid]=agora+10*60*1000;
+  try{const r=await fetch(`/api/live/${cid}/briefing`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tipo:"agora"})});
+    if(r.ok){clearTimeout(window.radarTimer[cid]);radarLive(cid)}}catch(e){}
+}
+document.addEventListener("change",e=>{const a=e.target.dataset&&e.target.dataset.autobrief;if(a){window.AUTOB[a]=e.target.checked;if(e.target.checked)window.PROXB[a]=Date.now()+10*60*1000}});
 function radarResultado(c){
   const el=$("radarBox");if(!el)return;
   $("radarCard").hidden=!c.radar;if(!c.radar)return;
