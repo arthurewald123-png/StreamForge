@@ -704,7 +704,9 @@ function renderSobre(c){
   const lista=(xs,cls)=>xs.slice(0,15).map(x=>`<p class="quote" style="margin:6px 0">${esc(x.texto)}${x.vezes>1?` <b>· ${n(x.vezes)}×</b>`:""}</p>`).join("")||'<p class="hint">Nenhum.</p>';
   $("sobre").innerHTML=`${s.pct_elogios!=null?`<div class="sent" style="height:18px"><i style="width:${s.pct_elogios}%;background:var(--deep)"></i><i style="width:${100-s.pct_elogios}%;background:var(--hot)"></i></div><p class="meta" style="margin:0 0 12px">${s.pct_elogios}% elogios · ${100-s.pct_elogios}% críticas, entre ${n(s.n_elogios+s.n_criticas)} mensagens que opinaram sobre ${c.fonte==="chat"?"a live":"o vídeo e o canal"}${s.fonte==="codigo"?" (classificação simples por palavras, sem IA)":""}</p>`:""}
   <div class="bonsruins"><div><span class="big" style="color:var(--deep)">${n(s.n_elogios)}</span> mensagens de elogio${s.resumo_elogios?`<p><b>O que gostaram:</b> ${esc(s.resumo_elogios)}</p>`:""}${lista(s.elogios)}</div>
-  <div class="ruim"><span class="big" style="color:var(--hot)">${n(s.n_criticas)}</span> mensagens de crítica${s.resumo_criticas?`<p><b>O que não gostaram:</b> ${esc(s.resumo_criticas)}</p>`:""}${lista(s.criticas)}</div></div>`;
+  <div class="ruim"><span class="big" style="color:var(--hot)">${n(s.n_criticas)}</span> mensagens de crítica${s.resumo_criticas?`<p><b>O que não gostaram:</b> ${esc(s.resumo_criticas)}</p>`:""}${lista(s.criticas)}</div></div>
+  <p class="hint" style="margin-top:10px">Só contam elogios e críticas à <b>transmissão</b>: narração, comentaristas, câmera, imagem, som, delay, propaganda. Opinião sobre jogador, time, árbitro ou resultado não entra na conta.</p>
+  ${(s.ignoradas||[]).length?`<details class="abre"><summary><span class="hint" style="color:var(--hot)">▸ ${n(s.n_ignoradas)} mensagens deixadas de fora (falam do jogo, de jogador ou não dizem do que é)</span></summary>${lista(s.ignoradas)}</details>`:""}`;
 }
 function renderTemas(c){
   const t=c.temas_video||[];$("temasCard").hidden=!t.length;if(!t.length)return;

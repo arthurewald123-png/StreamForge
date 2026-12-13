@@ -544,7 +544,7 @@ Narração ouvida? {narr}
 Momentos de chat mais quente: {quentes}
 Momentos de chat mais frio: {frios}
 Maiores saídas de público: {quedas}
-Regras: nunca dê nota sem justificativa; cite uma evidência real (mensagem do chat, trecho da narração ou número) para cada nota; sem evidência, fique perto de 5; não confunda quantidade de mensagens com qualidade; não penalize audiência pequena; não invente o que não está nos dados.
+Regras: críticas a jogador, time, árbitro ou resultado NÃO são críticas à transmissão e não podem baixar a nota; nunca dê nota sem justificativa; cite uma evidência real (mensagem do chat, trecho da narração ou número) para cada nota; sem evidência, fique perto de 5; não confunda quantidade de mensagens com qualidade; não penalize audiência pequena; não invente o que não está nos dados.
 
 """
 
@@ -680,7 +680,7 @@ TAREFA:
 8. DIAGNÓSTICO: 2 a 3 frases sobre o desempenho contra o canal, usando os números dados.
 9. PRÓXIMOS CONTEÚDOS: só ideias sustentadas por pelo menos {forca['min_ideia']} mensagens sobre o mesmo assunto; pode ser lista vazia. Diga quantas mensagens sustentam cada uma.
 10. ALERTAS: ofensas, ataques, spam/golpe, apostas, informações a checar.
-12. SOBRE A LIVE: entre as MENSAGENS SOBRE A TRANSMISSÃO numeradas, diga pelos números quais ELOGIAM e quais CRITICAM a transmissão, o canal, a narração, os apresentadores, o entretenimento ou a experiência de assistir (delay, imagem, som, propaganda). Ignore as que falam só do jogo/time/jogador. Resuma em 1 frase o que o público elogiou e em 1 frase o que criticou.
+12. SOBRE A LIVE: entre as MENSAGENS SOBRE A TRANSMISSÃO numeradas, diga pelos números quais ELOGIAM e quais CRITICAM a PRODUÇÃO da transmissão: narração, comentaristas, apresentadores, câmera, imagem, ângulo, replay, som, delay/travamento, propaganda, gráficos, organização da live. NÃO conte: crítica ou elogio a jogador, time, técnico, árbitro, resultado ou lance ("Fulano tá jogando mal", "que saque horrível"); xingamento a outras pessoas do chat; reclamação genérica sem dizer do que é. Na dúvida, deixe de fora. Resuma em 1 frase o que o público elogiou e em 1 frase o que criticou na transmissão.
 13. 20 TEMAS DE VÍDEO: liste 20 temas de vídeo tirados do que o público falou (momentos, piadas, apelidos, perguntas, pedidos, polêmicas, personagens). Ordene do mais forte para o mais fraco. Cada um com formato (TikTok, Reels, Shorts, YouTube longo, X), por que funcionaria, a evidência no chat (quantas mensagens ou uma mensagem real) e a força (alta, média ou baixa), sendo honesto: se tiver pouca evidência, marque baixa.
 14. AVALIAÇÃO (só se houver a seção AVALIAÇÃO QUALITATIVA): dê nota de 0 a 10 com justificativa e evidência para cada critério (conteudo, comunicacao, ritmo, interacao, organizacao); liste pontos fortes e pontos fracos; os 5 melhores momentos e os 5 que precisam melhorar, cada um com o horário da live (ex.: "1:23:05") e a evidência; e recomendações práticas para a próxima transmissão. Se faltar evidência, diga isso em vez de inventar.
 11. PAUTA DE CORTES PARA O EDITOR: escolha de 5 a 10 dos CANDIDATOS acima (use o id C1, C2...), os melhores para virar vídeo curto. Se menos candidatos valerem a pena, liste só esses, nunca invente candidato. Para cada um: início e fim (pode ajustar até 30 s em relação ao candidato, para pegar o lance inteiro e a reação), título, rede principal e gancho. Ordene por tempo.
@@ -1368,10 +1368,45 @@ def eventos_do_chat(msgs, ini):
 SOBRE_LIVE = re.compile(r"caz[eé]|cazetv|\blive\b|transmiss|narra[cç]|narrador|comentarist|resenha|est[uú]dio|delay|atrasad|c[aâ]mera|[aâ]ngulo|zoom|"
                         r"imagem|travand|travou|qualidade|\bsom\b|[aá]udio|propaganda|an[uú]ncio|intervalo|melhor canal|"
                         r"\bcanal\b|assistir aqui|ver aqui|\bchat\b|apresentador|entrevista", re.I)
-POS = re.compile(r"\b(top|brab[oa]|melhor|amo|adoro|boa|bom|foda|incr[ií]vel|sensacional|parab[eé]ns|perfeit|show|outro n[ií]vel|"
-                 r"mit[oa]|zica|monstro|lend[aá]ri|massa|demais)\b", re.I)
-NEG = re.compile(r"\b(chat[oa]|ruim|horr[ií]vel|lixo|p[eé]ssim|cansativ|vergonha|fraco|irritante|insuport|travand|travou|delay|"
-                 r"atrasad|propaganda demais|muita propaganda|sem som|cad[eê] o som)\b", re.I)
+POS = re.compile(r"\b(top|brab[oa]|melhor|amo\b|adoro|boa\b|bom\b|foda|incr[ií]vel|sensacional|parab[eé]ns|perfeit|show\b|outro n[ií]vel|"
+                 r"mit[oa]\b|zica|monstr|lend[aá]ri|massa\b|maravilh|excelente|[oó]tim|lind[oa])", re.I)
+NEG = re.compile(r"\b(chat[oa]\b|ruim|horr[ií]vel|lixo|p[eé]ssim|cansativ|vergonh|frac[oa]|irritante|insuport|trav|delay|"
+                 r"atrasad|propaganda|an[uú]ncio|sem som|cad[eê] o som|n[aã]o d[aá] pra ver|n[aã]o d[aá] pra ouvir|baix[oa] demais|"
+                 r"cortou|caiu|tosc|amador|mal feit|desorganiz|piorou)", re.I)
+
+
+# O que é crítica/elogio À TRANSMISSÃO (produção): narração, câmera, imagem, som, delay, propaganda...
+PRODUCAO = re.compile(r"narra|comentarist|transmiss|caz[eé]|c[aâ]mera|cameraman|imagem|[aâ]ngulo|\bzoom|replay|\bsom\b|[aá]udio|microfone|"
+                      r"\bmic\b|delay|atrasad|travand|travou|trava\b|buffer|carregando|propaganda|an[uú]ncio|comercial|qualidade|resolu[cç]|"
+                      r"\b(1080|720|480)p?\b|\bsinal\b|apresentador|rep[oó]rter|est[uú]dio|resenha|legenda|placar na tela|gr[aá]fico|"
+                      r"melhor canal|(esse|o|do|no) canal\b|\b(essa|esta|nessa|dessa|a|na|da)\s+live\b|\blive\s+(t[aá]|est[aá]|travando|ruim|boa|top|lixo|horr)|produ[cç][aã]o|equipe", re.I)
+# O que é sobre o jogo/jogador (não conta como opinião da transmissão)
+JOGO = re.compile(r"\bjog(a|ou|ando|ador|adora|o)\b|\btime\b|t[eé]cnico|[aá]rbitro|\bjuiz\b|sacar|\bsaque|devolu|backhand|forehand|"
+                  r"\bset\b|\bgame\b|\bponto\b|\bgol\b|zagueiro|atacante|goleiro|perdeu|ganhou|vencer|errou|errando|amarel|"
+                  r"advers[aá]ri|torcida", re.I)
+NAO_NOMES = {"AO", "VIVO", "SUPER", "MATCH", "SAO", "SÃO", "PAULO", "LIVE", "CAZETV", "CAZÉTV", "FINAL", "COPA", "JOGO", "COMPLETO", "HOJE",
+             "AGORA", "OPEN", "CAMPEONATO", "BRASILEIRO", "RODADA", "COM", "PARA", "PELO", "PELA", "DOS", "DAS", "TRANSMISSÃO", "TRANSMISSAO"}
+
+
+def nomes_do_jogo(res):
+    """Nomes de jogadores/times: os mais citados no chat + palavras do título (ALCARAZ, GUTO, PALMEIRAS...)."""
+    ns = {normaliza(n) for n, _ in (res.get("nomes") or [])}
+    tit = res.get("titulo") or (res.get("video") or {}).get("titulo") or ""
+    for w in re.findall(r"[A-Za-zÀ-ÿ]{4,}", tit):
+        if w.upper() not in NAO_NOMES:
+            ns.add(normaliza(w))
+    return {n for n in ns if len(n) >= 3}
+
+
+def da_transmissao(texto, nomes_jogo):
+    """True só se a mensagem fala da TRANSMISSÃO. Crítica a jogador/time/árbitro/resultado fica de fora."""
+    if not PRODUCAO.search(texto):
+        return False
+    k = normaliza(texto)
+    fala_jogo = JOGO.search(texto) or any(re.search(r"\b" + re.escape(n) + r"\b", k) for n in nomes_jogo)
+    if fala_jogo:  # mistura jogo + transmissão: só fica se o termo de produção for forte (narração, câmera, imagem, som, delay...)
+        return bool(re.search(r"narra|comentarist|c[aâ]mera|imagem|\bsom\b|[aá]udio|delay|travand|travou|propaganda|an[uú]ncio|replay|[aâ]ngulo|transmiss", texto, re.I))
+    return True
 
 
 def falas_sobre_live(textos, limite=250):
@@ -1400,12 +1435,25 @@ def montar_sobre_live(res, ia):
         fonte = "codigo"
     pos = [{"texto": cands[i], "vezes": reps[i]} for i in ip]
     neg = [{"texto": cands[i], "vezes": reps[i]} for i in ineg]
-    np_, nn = sum(x["vezes"] for x in pos), sum(x["vezes"] for x in neg)
-    total = np_ + nn
-    pos, neg = sorted(pos, key=lambda x: -x["vezes"]), sorted(neg, key=lambda x: -x["vezes"])
-    return {"elogios": pos[:40], "criticas": neg[:40], "n_elogios": np_, "n_criticas": nn, "n_analisadas": sum(reps),
-            "pct_elogios": round(100 * np_ / total) if total else None,
-            "resumo_elogios": sl.get("resumo_elogios", ""), "resumo_criticas": sl.get("resumo_criticas", ""), "fonte": fonte}
+    return filtrar_sobre_live({"elogios": pos, "criticas": neg, "n_analisadas": sum(reps), "resumo_elogios": sl.get("resumo_elogios", ""),
+                               "resumo_criticas": sl.get("resumo_criticas", ""), "fonte": fonte}, nomes_do_jogo(res))
+
+
+def filtrar_sobre_live(sl, nomes_jogo):
+    """Tira tudo que é opinião sobre jogador/jogo e recalcula as contas. Vale para a IA e para o código."""
+    ign = []
+    for lado in ("elogios", "criticas"):
+        manter = []
+        for x in sl.get(lado) or []:
+            (manter if da_transmissao(x["texto"], nomes_jogo) else ign).append(x)
+        sl[lado] = sorted(manter, key=lambda x: -x["vezes"])[:40]
+    sl["n_elogios"], sl["n_criticas"] = sum(x["vezes"] for x in sl["elogios"]), sum(x["vezes"] for x in sl["criticas"])
+    tot = sl["n_elogios"] + sl["n_criticas"]
+    sl["pct_elogios"] = round(100 * sl["n_elogios"] / tot) if tot else None
+    sl["ignoradas"] = sorted(ign, key=lambda x: -x["vezes"])[:15]
+    sl["n_ignoradas"] = sum(x["vezes"] for x in ign)
+    sl["filtro"] = 2
+    return sl
 
 
 def resumo_audiencia(serie):
@@ -1706,9 +1754,10 @@ def nota_engajamento(res, ia):
     if tot >= 10 and sl.get("pct_elogios") is not None:
         partes.append({"chave": "opiniao", "nome": "Opinião sobre a " + ("transmissão" if chat else "produção"),
                        "nota": round(sl["pct_elogios"] / 10, 1),
-                       "detalhe": f"{sl['pct_elogios']}% elogios e {100 - sl['pct_elogios']}% críticas entre {n_br(tot)} mensagens sobre a {'live' if chat else 'vídeo/canal'} (metade e metade = 5)"})
+                       "detalhe": f"{sl['pct_elogios']}% elogios e {100 - sl['pct_elogios']}% críticas entre {n_br(tot)} mensagens sobre a {'transmissão (narração, câmera, imagem, som, delay, propaganda)' if chat else 'produção do vídeo/canal'} (metade e metade = 5)"
+                                  + (f". {n_br(sl['n_ignoradas'])} mensagens sobre jogador ou jogo foram ignoradas" if sl.get("n_ignoradas") else "")})
     else:
-        fora.append("Opinião sobre a transmissão: menos de 10 mensagens elogiando ou criticando a live")
+        fora.append("Opinião sobre a transmissão: menos de 10 mensagens elogiando ou criticando a transmissão em si (crítica a jogador ou ao jogo não conta)")
     cm = res.get("comunidade") or {}
     if cm.get("modo") in ("membros_confirmado", "membros_provavel"):
         per = "; ".join(f"de {fmt_tempo(m['de']) if m['de'] is not None else 'antes da captura'} a {fmt_tempo(m['ate']) if m['ate'] is not None else 'o fim da captura'}"
@@ -1938,7 +1987,7 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-VERSAO = 6  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+VERSAO = 7  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
 
 
 def completar(x):
@@ -1989,6 +2038,9 @@ def completar(x):
             x["picos10"] = [it(i) for i in sep(sorted(range(n), key=lambda i: -linha[i]))]
             meio = [i for i in range(2, n - 2) if linha[i] > 0] or list(range(n))
             x["vales10"] = [it(i) for i in sep(sorted(meio, key=lambda i: linha[i]))]
+        if x.get("sobre_live") and x["sobre_live"].get("filtro") != 2:
+            x["sobre_live"] = filtrar_sobre_live(x["sobre_live"], nomes_do_jogo(x))
+            notas.append("elogios e críticas refeitos: agora só contam os que falam da transmissão (crítica a jogador ou ao jogo saiu da conta)")
         if "sobre_live" not in x:
             textos = [t["texto"] for t in x.get("top_comentarios", [])] + [a["texto"] for m in x["momentos"] for a in m.get("amostra", [])]
             textos += [e["texto"] for g in x.get("sinais", []) for e in g.get("exemplos", [])]
