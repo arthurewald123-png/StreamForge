@@ -910,7 +910,7 @@ CAPTURAS: dict[str, dict] = {}
 def estado_publico(c):
     narr = c.get("narracao") or []
     return {k: c.get(k) for k in ("id", "status", "etapa", "titulo", "link", "n", "minutos", "unidades", "orcamento",
-                                  "ultimas", "por_minuto", "criado_em", "inicio_live", "job", "erro", "espectadores", "serie")} | {
+                                  "ultimas", "por_minuto", "criado_em", "inicio_live", "job", "erro", "espectadores", "serie", "marcos", "briefings", "demo")} | {
         "narracao_ultimas": narr[-6:], "n_narracao": len(narr),
         "eventos": [x for x in narr if x.get("eventos")][-15:],
         "pessoas": len((c.get("comunidade") or {}).get("autores") or {}),
@@ -1001,7 +1001,7 @@ def registrar_item(c, it):
     minuto = max(0, int((t - c["inicio_live"]) // 60))
     c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
     c["n"] += 1
-    msg = {"t": rel, "texto": texto[:300]}
+    msg = {"t": rel, "texto": texto[:300], "a": quem}
     if tipo == "superChatEvent":
         msg["super"] = True
     if au.get("isChatSponsor"):
@@ -1152,50 +1152,76 @@ def capturar(cid):
 
 
 def capturar_demo(c):
+    """Live fictícia. 'demo-live' analisa na hora; 'demo-aovivo' solta 1 minuto da partida a cada 3 segundos,
+    para ver o Radar ao vivo funcionando (pare quando quiser)."""
     rnd = random.Random(5)
+    ao_vivo = c["link"].strip().lower() == "demo-aovivo"
     c["titulo"] = c["titulo"] or "LIVE FICTÍCIA: PALMEIRAS X TOLUCA AO VIVO"
     c["canal_id"] = "UC_demo"
-    c["inicio_live"] = time.time() - 100 * 60
+    c["inicio_live"] = time.time() - (0 if ao_vivo else 100 * 60)
     base = ["vamo verdão", "que jogo", "CAZÉ", "salve do RJ", "kkkkk", "juiz ladrão", "manda salve", "delay grande hoje",
             "alguém sabe o placar do outro jogo?", "faz o react do gol depois", "chat tá voando",
             "melhor transmissão do Brasil, Cazé brabo", "narração da CazéTV é outro nível", "live muito boa hoje",
             "delay absurdo hoje", "imagem travando aqui", "muita propaganda no intervalo", "comentarista tá chato hoje",
-            "amo assistir jogo aqui com o chat", "volta o Cazé no estúdio"]
-    picos = {23: ["GOOOOOOL", "GOL DO SOSA", "SOSA 💚💚", "QUE GOLAÇO", "Soseiras ataca"],
-             51: ["PÊNALTI", "foi pênalti sim", "VAR VAR VAR", "roubado", "simulou"],
+            "amo assistir jogo aqui com o chat", "volta o Cazé no estúdio", "Mendez tá jogando muito", "Rocha sumiu do jogo",
+            "quem é o camisa 10 do Toluca?", "quem é o camisa 10 deles?", "qual o nome do camisa 10?", "2x0 fácil", "palpite: 2x1",
+            "que fase do Rocha", "joga muito esse Mendez", "https://link-golpe.com ganhe pix", "vamo vamo vamo"]
+    fases = {range(0, 5): ["palpite: 2x0 Palmeiras", "quem joga hoje?", "escalação tá boa?", "hoje tem golaço do Sosa", "palpite 1x1"],
+             range(58, 72): ["tira o Rocha", "precisa trocar o Rocha", "coloca o Lima", "técnico não vai mexer?", "substituição já",
+                             "cadê a substituição?", "tira o Rocha pelo amor", "entra Lima"],
+             range(45, 50): ["intervalo, bora resenha", "propaganda de novo", "Cazé no estúdio comentando", "o pênalti foi?"]}
+    picos = {23: ["GOOOOOOL", "GOL DO SOSA", "SOSA 💚💚", "QUE GOLAÇO", "Soseiras ataca", "SOSA MONSTRO"],
+             51: ["PÊNALTI", "foi pênalti sim", "VAR VAR VAR", "roubado", "simulou", "por que o VAR não chamou?", "foi pênalti?"],
+             64: ["QUE DEFESA", "goleiro paredão", "salvou demais", "que defesa do goleiro do Toluca"],
              78: ["NARRADOR KKKKK", "o grito kkkkk", "clipa isso", "caiu da cadeira kkk"]}
-    for minuto in range(100):
-        k = 40 + rnd.randint(0, 20)
-        for p, fr in picos.items():
-            if abs(minuto - p) <= 1:
-                k += 260 if minuto == p else 90
-        for _ in range(k):
-            texto = rnd.choice(picos[min(picos, key=lambda p: abs(p - minuto))]) if any(abs(minuto - p) <= 1 for p in picos) and rnd.random() < .7 else rnd.choice(base)
-            c["msgs"].append({"t": minuto * 60 + rnd.randint(0, 59), "texto": texto})
-            c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
-            c["n"] += 1
     falas = {5: "Bola rolando no Allianz, Palmeiras começa com a posse", 22: "Sosa arma pela esquerda, vai finalizar",
              23: "GOOOOL! Sosa bate de fora da área e abre o placar para o Palmeiras", 37: "Jogo truncado no meio de campo",
              50: "Derrubou dentro da área! O juiz marca pênalti", 51: "O VAR vai revisar o lance do pênalti",
              64: "Que defesa do goleiro do Toluca, salvou em cima da linha", 78: "Olha o grito do narrador, caiu da cadeira aqui",
              99: "Fim de jogo, o árbitro apita o fim"}
-    c["narracao"] = [{"t": m * 60 + 20, "rotulo": fmt_tempo(m * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)} for m, t in falas.items()]
     pool = [f"pessoa{i}" for i in range(1800)]
     com = c.setdefault("comunidade", {"autores": {}, "membros_msgs": 0, "apagadas": 41, "banidos": 6, "novos_membros": 23,
                                        "presentes": 15, "superchats": 12, "super_valor": {"BRL": 486.0}, "enquetes": 1,
                                        "modo_membros": [{"de": 70 * 60, "ate": 75 * 60}], "moderadores_msgs": 30})
-    for m in c["msgs"]:
-        quem = anonimo(rnd.choice(pool[:200]) if rnd.random() < .5 else rnd.choice(pool))
-        com["autores"][quem] = com["autores"].get(quem, 0) + 1
-        if rnd.random() < .12:
-            com["membros_msgs"] += 1
     extra = {23: 6000, 24: 2500, 51: 2500, 52: 900, 64: 1500, 78: 3000, 79: 1200, 35: 700, 88: 800, 12: 600, 99: 1800}
     likes = 2000
-    for k in range(0, 101):  # audiência e curtidas fictícias a cada 1 min
-        esp = 60000 + 900 * k - (25000 if 46 <= k <= 60 else 0) + (30000 if 22 <= k <= 30 else 0) + (15000 if 50 <= k <= 54 else 0)
-        likes += 120 + extra.get(k, 0) + rnd.randint(0, 80)
-        c.setdefault("serie", []).append({"t": k * 60, "espectadores": esp, "likes": likes, "views": 150000 + 4000 * k})
-    c["minutos"] = 100
+    c.setdefault("narracao", [])
+    for minuto in range(100):
+        if ao_vivo and (c.get("parar") or c.get("cancelado")):
+            break
+        k = 40 + rnd.randint(0, 20)
+        for p in picos:
+            if abs(minuto - p) <= 1:
+                k += 260 if minuto == p else 90
+        fase = next((v for r, v in fases.items() if minuto in r), None)
+        for _ in range(k):
+            if any(abs(minuto - p) <= 1 for p in picos) and rnd.random() < .7:
+                texto = rnd.choice(picos[min(picos, key=lambda p: abs(p - minuto))])
+            elif fase and rnd.random() < .45:
+                texto = rnd.choice(fase)
+            else:
+                texto = rnd.choice(base)
+            quem = anonimo(rnd.choice(pool[:200]) if rnd.random() < .5 else rnd.choice(pool))
+            c["msgs"].append({"t": minuto * 60 + rnd.randint(0, 59), "texto": texto, "a": quem})
+            c["por_minuto"][str(minuto)] = c["por_minuto"].get(str(minuto), 0) + 1
+            c["n"] += 1
+            com["autores"][quem] = com["autores"].get(quem, 0) + 1
+            if rnd.random() < .12:
+                com["membros_msgs"] += 1
+        if minuto in falas:
+            t = falas[minuto]
+            c["narracao"].append({"t": minuto * 60 + 20, "rotulo": fmt_tempo(minuto * 60 + 20), "texto": t, "eventos": eventos_na_fala(t)})
+        esp = 60000 + 900 * minuto - (25000 if 46 <= minuto <= 60 else 0) + (30000 if 22 <= minuto <= 30 else 0) + (15000 if 50 <= minuto <= 54 else 0)
+        likes += 120 + extra.get(minuto, 0) + rnd.randint(0, 80)
+        c.setdefault("serie", []).append({"t": minuto * 60, "espectadores": esp, "likes": likes, "views": 150000 + 4000 * minuto})
+        c["minutos"] = minuto + 1
+        if ao_vivo:
+            c["espectadores"] = esp
+            c["ultimas"] = [m["texto"] for m in c["msgs"][-6:]]
+            c["etapa"] = f"Live fictícia rodando: minuto {minuto + 1} de 100 (1 minuto a cada 3 segundos)"
+            time.sleep(3)
+    if c.get("cancelado"):
+        return
     analisar_captura(c)
 
 
@@ -1908,6 +1934,14 @@ def analisar_captura(c):
         info["views"] = res["audiencia"]["views"]
     res["comunidade"] = resumo_comunidade(c, res)
     res["categoria"] = c.get("categoria", "auto")
+    try:
+        res["radar"] = radar_de_captura(c, "tudo")
+        res["radar_fases"] = {k: radar_de_captura(c, k) for k, *_ in FASES if janela_fase(c.get("marcos") or {}, k)}
+    except Exception as e:
+        res["radar"] = {"vazio": True, "n": 0, "aviso": f"O Radar falhou: {type(e).__name__}"}
+    res["marcos"] = {k: {"t": v, "rotulo": fmt_tempo(v)} for k, v in (c.get("marcos") or {}).items()}
+    res["briefings"] = c.get("briefings") or []
+    res["amostra_briefing"] = [m["texto"][:140] for m in random.Random(3).sample(c["msgs"], min(150, len(c["msgs"])))]
     narr = c.get("narracao") or []
     if narr:
         res["narracao"] = narr[-400:]
@@ -1925,12 +1959,397 @@ def analisar_captura(c):
     guardar_captura(c)  # guarda só o resumo; as mensagens ficam dentro da análise (amostras)
 
 
+# ================= RADAR DA TORCIDA: escutar → interpretar → direcionar → ativar =================
+# Tudo aqui é contado pelo código (rápido, sem gastar IA). A IA só entra no briefing, quando a produção pede.
+TEMAS_RADAR = [
+    ("Arbitragem e VAR", r"\bju[ií]z|[aá]rbitr|\bvar\b|roubad|roubo|impedi|\bfalta\b|cart[aã]o|amarel|p[eê]nalti|expuls"),
+    ("Gols e finalizações", r"\bgo{1,}l+\b|golaç|chut|finaliz|\btrave\b|na trave|quase|cabeceio|cabe[cç]ada"),
+    ("Goleira/goleiro e defesas", r"goleir|defes[ae]|defendeu|salvou|pared[aã]o|muralha|espalm"),
+    ("Substituições e técnico", r"substitu|\btroca|\btrocar|\btira[r]? (o|a)\b|\bentra[r]?\b|\bbanco\b|t[eé]cnic|treinador|escala[cç]"),
+    ("Narração e transmissão", r"narra|comentarist|transmiss|c[aâ]mera|imagem|\bsom\b|[aá]udio|delay|travand|travou|propaganda|an[uú]ncio|replay"),
+    ("Resultado e palpites", r"palpite|placar|\b\d\s*x\s*\d\b|vai ganhar|vai perder|classific|eliminad|campe[aã]|vit[oó]ria|derrota|empate"),
+    ("Torcida e clima", r"torcida|est[aá]dio|arquibancad|festa|clima|torcedor"),
+    ("Dúvidas sobre regras", r"\bregra|pode isso|por ?que (foi|deu|anulou|n[aã]o valeu)|como funciona|o que [eé] (o )?var|n[aã]o entendi"),
+    ("Humor e memes", r"k{3,}|😂|🤣|💀|\bmeme|rs{2,}|haha"),
+]
+TEMAS_RADAR = [(n, re.compile(rx, re.I)) for n, rx in TEMAS_RADAR]
+REACOES = {
+    "entusiasmo": ("Entusiasmo", re.compile(r"\bgo{2,}l|\bvamo+s?\b|\bbora+\b|que lance|lind[oa]|brab[oa]|monstr|🔥|❤|👏|💚|💛|incr[ií]vel|sensacional|aa{3,}|uhu+|isso+ ", re.I)),
+    "frustracao": ("Frustração", re.compile(r"n[aã]o acredit|que raiva|absurd|rid[ií]cul|\bpqp\b|\baff+|🤬|😡|😤|horr[ií]vel|\blixo\b|vergonh|desastr|que fase|perdeu|errou|n[aã]o d[aá]", re.I)),
+    "surpresa": ("Surpresa", re.compile(r"\bque+\?*$|\bnossa+\b|caramba|meu deus|como assim|\bo+ loco|😱|😮|🤯|\bwtf\b|inacredit|n[aã]o pode ser", re.I)),
+    "humor": ("Humor", re.compile(r"k{3,}|😂|🤣|💀|rs{2,}|haha", re.I)),
+}
+PERGUNTA = re.compile(r"\?|^\s*(qual|quem|quando|onde|como|por ?qu[eê]|cad[eê]|algu[eé]m sabe|o que)\b", re.I)
+SPAM = re.compile(r"https?://|www\.|\.com\b|inscreva|se inscrev|sigam|me segue|pix|ganhe|promo[cç]", re.I)
+LIMPA_NUVEM = STOP | GENERICOS | set("kkk aaa ksk hahaha vamo bora gente tudo agora hoje ainda nada todo toda pode vamos esse essa isso aqui ali "
+                                    "vai vou tava tão tao bem mal pra pro pras pros ele ela eles elas live chat galera".split())
+
+
+def _toks(texto):
+    out = []
+    for w in re.split(r"[^\wÀ-ÿ]+", MINUTAGEM.sub(" ", texto.lower())):
+        w = re.sub(r"(.)\1{2,}", r"\1", w)
+        if len(w) > 2 and not w.isdigit() and w not in LIMPA_NUVEM and not re.fullmatch(r"k+|a+h*|h[aeu]+", w):
+            out.append(w)
+    return out
+
+
+def limpar_msgs(msgs):
+    """Tira spam/links e o flood: a mesma pessoa repetindo a mesma frase conta uma vez só."""
+    vistos, out, spam, flood = set(), [], 0, 0
+    for m in msgs:
+        tx = m.get("texto") or ""
+        if SPAM.search(tx):
+            spam += 1
+            continue
+        k = (m.get("a") or id(m), normaliza(tx))
+        if m.get("a") and k in vistos:
+            flood += 1
+            continue
+        vistos.add(k)
+        out.append(m)
+    return out, spam, flood
+
+
+def grupos_perguntas(msgs, k=10):
+    grupos = []  # cada grupo: tokens, n, exemplo, t
+    for m in msgs:
+        tx = m["texto"]
+        if not PERGUNTA.search(tx) or len(tx) < 8 or SINAIS["rever"][1].search(tx):
+            continue
+        ts = set(_toks(tx))
+        if not ts:
+            continue
+        for g in grupos:
+            if len(ts & g["toks"]) / len(ts | g["toks"]) >= 0.5:
+                g["n"] += 1
+                g["toks"] |= ts if len(g["toks"]) < 8 else set()
+                break
+        else:
+            if len(grupos) < 3000:
+                grupos.append({"toks": ts, "n": 1, "texto": tx[:160], "t": m["t"]})
+    grupos.sort(key=lambda g: -g["n"])
+    return [{"texto": g["texto"], "n": g["n"], "t": g["t"], "rotulo": fmt_tempo(g["t"])} for g in grupos[:k] if g["n"] >= 2] or \
+           [{"texto": g["texto"], "n": g["n"], "t": g["t"], "rotulo": fmt_tempo(g["t"])} for g in grupos[:3]]
+
+
+CANAL_NOMES = {"caze", "cazé", "cazetv", "cazétv", "casimiro", "narrador", "chat", "live", "youtube", "estudio", "estúdio", "comentarista"}
+
+
+def bordoes(msgs, k=8):
+    """Frases curtas repetidas por muita gente diferente (memes, gritos, apelidos)."""
+    por, autores, prim, ex = collections.Counter(), collections.defaultdict(set), {}, {}
+    for m in msgs:
+        tx = m["texto"].strip()
+        if not (3 <= len(tx) <= 45):
+            continue
+        key = " ".join(_toks(tx)[:5])
+        if not key or (len(key) < 4):
+            continue
+        por[key] += 1
+        autores[key].add(m.get("a") or por[key])
+        prim.setdefault(key, m["t"])
+        ex.setdefault(key, tx[:60])
+    out = [{"frase": ex[x], "n": por[x], "pessoas": len(autores[x]), "t": prim[x], "rotulo": fmt_tempo(prim[x]),
+            "humor": bool(REACOES["humor"][1].search(ex[x]))}
+           for x in por if por[x] >= 5]
+    return sorted(out, key=lambda b: -b["pessoas"])[:k]
+
+
+def radar(msgs, de=None, ate=None, nomes_jogo=(), comunidade=None, narracao=None, video_id=None):
+    todas = sorted(msgs, key=lambda m: m["t"])
+    if de is not None:
+        todas = [m for m in todas if m["t"] >= de]
+    if ate is not None:
+        todas = [m for m in todas if m["t"] < ate]
+    if not todas:
+        return {"vazio": True, "n": 0}
+    limpas, n_spam, n_flood = limpar_msgs(todas)
+    N = len(limpas) or 1
+    t0, t1 = limpas[0]["t"] if limpas else todas[0]["t"], (limpas or todas)[-1]["t"]
+    # ---- ESCUTAR: termômetro ----
+    pmin = collections.Counter(m["t"] // 60 for m in limpas)
+    mins = list(range(t0 // 60, t1 // 60 + 1))
+    serie = [pmin.get(i, 0) for i in mins]
+    normal = statistics.median(serie[:-1] or serie) or 1
+    agora = serie[-2] if len(serie) >= 2 else serie[-1]  # último minuto completo
+    alertas = [{"t": i * 60, "rotulo": fmt_tempo(i * 60), "msgs": v, "x": round(v / normal, 1),
+                "exemplos": [m["texto"][:120] for m in limpas if m["t"] // 60 == i][:4]}
+               for i, v in zip(mins, serie) if v >= 2 * normal and v >= 10]
+    alertas = sorted(alertas, key=lambda a: -a["x"])[:10]
+    # ---- INTERPRETAR ----
+    nomes_l = sorted({n for n in nomes_jogo if len(n) >= 3 and n not in CANAL_NOMES and not any(rx.search(n) for _, rx in TEMAS_RADAR)})[:40]
+    rx_nome = {n: re.compile(r"\b" + re.escape(n) + r"\b", re.I) for n in nomes_l}
+    cont_t, cont_n = collections.Counter(), collections.Counter()
+    pos_n = collections.Counter()
+    com_tema = 0
+    for m in limpas:
+        tx = m["texto"]
+        k = normaliza(tx)
+        hit = False
+        for nome, rx in TEMAS_RADAR:
+            if rx.search(tx):
+                cont_t[nome] += 1
+                hit = True
+        for nm, rx in rx_nome.items():
+            if rx.search(k):
+                cont_n[nm] += 1
+                hit = True
+                if (REACOES["entusiasmo"][1].search(tx) or POS.search(tx)) and not NEG.search(tx) and not PRODUCAO.search(tx):
+                    pos_n[nm] += 1
+        com_tema += hit
+    ranking = [{"nome": n, "n": v, "pct": round(100 * v / N, 1), "tipo": "assunto"} for n, v in cont_t.most_common()]
+    ranking += [{"nome": n.title(), "n": v, "pct": round(100 * v / N, 1), "tipo": "atleta/time"} for n, v in cont_n.most_common(8) if v >= 3]
+    ranking.sort(key=lambda r: -r["n"])
+    # temas em ascensão: últimos 5 min x 5 min anteriores
+    fim = t1
+    rec = [m for m in limpas if m["t"] > fim - 300]
+    ant = [m for m in limpas if fim - 600 < m["t"] <= fim - 300]
+    def conta(ms):
+        c = collections.Counter()
+        for m in ms:
+            tx, k = m["texto"], normaliza(m["texto"])
+            for nome, rx in TEMAS_RADAR:
+                if rx.search(tx):
+                    c[nome] += 1
+            for nm, rx in rx_nome.items():
+                if rx.search(k):
+                    c[nm.title()] += 1
+            for w in set(_toks(tx)):
+                if w not in CANAL_NOMES and w not in rx_nome and not any(rx.search(w) for _, rx in TEMAS_RADAR):
+                    c["“" + w + "”"] += 1
+        return c
+    asc = []
+    if rec and ant:
+        cr, ca = conta(rec), conta(ant)
+        for x, v in cr.items():
+            if v >= 5:
+                antes = ca.get(x, 0)
+                cres = (v - antes) / max(antes, 1)
+                if cres >= 0.5 and v - antes >= 4:
+                    exs = [m["texto"][:120] for m in rec if (x.strip("“”") in m["texto"].lower()) or any(
+                        nm == x and rx.search(m["texto"]) for nm, rx in TEMAS_RADAR)][:2]
+                    asc.append({"tema": x, "agora": v, "antes": antes, "cresc": round(100 * cres), "exemplos": exs})
+        asc.sort(key=lambda a: (-(a["agora"] - a["antes"]), -a["cresc"]))
+        # tira palavra solta que já está dentro de um tema maior
+        temas_a = [a for a in asc if not a["tema"].startswith("“")]
+        def coberta(w):  # palavra que só sobe porque está dentro de um assunto já contado
+            ms = [m for m in rec if w in m["texto"].lower()]
+            return ms and sum(1 for m in ms if any(rx.search(m["texto"]) for _, rx in TEMAS_RADAR)
+                              or any(rx.search(normaliza(m["texto"])) for rx in rx_nome.values())) / len(ms) >= 0.6
+        palav_a = [a for a in asc if a["tema"].startswith("“") and not coberta(a["tema"].strip("“”"))][:2]
+        asc = (temas_a + palav_a)[:6]
+    # nuvem
+    nuvem_c, quem_c = collections.Counter(), collections.defaultdict(set)
+    for m in limpas:
+        for w in set(_toks(m["texto"])):
+            nuvem_c[w] += 1
+    nuvem = [{"p": w, "n": v} for w, v in nuvem_c.most_common(45) if v >= 3]
+    # reações por minuto
+    reac_tot = collections.Counter()
+    reac_min = {k: collections.Counter() for k in REACOES}
+    for m in limpas:
+        for k, (_, rx) in REACOES.items():
+            if rx.search(m["texto"]):
+                reac_tot[k] += 1
+                reac_min[k][m["t"] // 60] += 1
+    reacoes = {"total": {REACOES[k][0]: reac_tot[k] for k in REACOES}, "pct": {REACOES[k][0]: round(100 * reac_tot[k] / N, 1) for k in REACOES},
+               "inicio": mins[0] * 60, "por_minuto": {REACOES[k][0]: [reac_min[k].get(i, 0) for i in mins] for k in REACOES}}
+    picos_reac = []
+    for k in REACOES:
+        for i in mins:
+            v = reac_min[k].get(i, 0)
+            if v >= 8 and v >= 0.4 * max(pmin.get(i, 1), 1):
+                picos_reac.append({"reacao": REACOES[k][0], "t": i * 60, "rotulo": fmt_tempo(i * 60), "n": v,
+                                   "pct": round(100 * v / max(pmin.get(i, 1), 1))})
+    picos_reac.sort(key=lambda p: -p["n"])
+    perguntas = grupos_perguntas(limpas)
+    bords_todos = bordoes(limpas, 40)
+    bords = bords_todos[:8]
+    # ---- ATIVAR: quadros ----
+    pico_i = max(range(len(serie)), key=lambda i: serie[i])
+    pico_t = mins[pico_i] * 60
+    craque = None
+    if pos_n:
+        nm, v = pos_n.most_common(1)[0]
+        craque = {"nome": nm.title(), "positivas": v, "mencoes": cont_n[nm],
+                  "criterio": "mais mensagens com elogio ou entusiasmo citando o nome (sem palavra negativa na mesma mensagem)"}
+    b_pal = next((b for b in bords_todos if "?" not in b["frase"]), None)
+    palavra = (b_pal["frase"] if b_pal else (nuvem[0]["p"] if nuvem else None))
+    enquete = None
+    debate = next((r for r in ranking if r["nome"] in ("Arbitragem e VAR", "Substituições e técnico", "Resultado e palpites") and r["n"] >= 5), None)
+    if debate:
+        enquete = {"Arbitragem e VAR": "A arbitragem acertou no lance mais polêmico? Sim / Não",
+                   "Substituições e técnico": "Precisa mexer no time para o 2º tempo? Sim / Não",
+                   "Resultado e palpites": "Qual vai ser o placar final? (3 opções com os palpites mais citados)"}[debate["nome"]]
+    enquetes_feitas = (comunidade or {}).get("enquetes") or 0
+    quadros = {
+        "radar": {"titulo": "Radar da Torcida", "itens": [r for r in ranking if r["nome"] != "Humor e memes"][:5]},
+        "quer_saber": {"titulo": "A torcida quer saber", "itens": perguntas[:3]},
+        "craque": {"titulo": "Craque da Arquibancada", **(craque or {})},
+        "parou": {"titulo": "O momento que parou o chat", "t": pico_t, "rotulo": fmt_tempo(pico_t), "msgs": serie[pico_i],
+                  "x": round(serie[pico_i] / normal, 1), "exemplos": [m["texto"][:120] for m in limpas if m["t"] // 60 == mins[pico_i]][:4]},
+        "palavra": {"titulo": "A palavra do jogo", "palavra": palavra,
+                    "n": (b_pal["pessoas"] if b_pal else (nuvem[0]["n"] if nuvem else 0)), "criterio": "a frase curta repetida pelo maior número de pessoas diferentes"},
+        "decidiu": {"titulo": "O chat decidiu", "enquetes_no_chat": enquetes_feitas, "sugestao": enquete,
+                    "nota": "O YouTube não deixa criar enquete pela API: a produção cria no chat; o site sugere a pergunta e conta as enquetes que apareceram."},
+    }
+    # ---- ATIVAR: do chat para as redes (tabela do tópico 04, com evidência) ----
+    social = []
+    alto = {i for i, v in zip(mins, serie) if v >= 1.5 * normal}
+    evs, ult = [], -99
+    for e in eventos_do_chat(limpas, t0):
+        if e["t"] // 60 in alto and e["t"] - ult > 180:  # só lance com o chat acima do normal; junta pênalti+VAR do mesmo lance
+            evs.append(e)
+            ult = e["t"]
+    narr_ev = {x["t"] // 60 for x in (narracao or []) if x.get("eventos")}
+    for e in evs[:6]:
+        acao = "Priorizar corte para Reels, TikTok e Shorts"
+        if e["evento"] in ("DEFESA",):
+            sinal = f"Pico depois de uma defesa ({e['rotulo']})"
+        else:
+            sinal = f"Pico depois de {e['evento'].lower()} ({e['rotulo']})"
+        social.append({"sinal": sinal, "acao": acao, "formato": "Corte vertical 15–30 s", "t": e["t"],
+                       "evidencia": f"{e['n']} mensagens no minuto ({e['pct']}% do chat). Ex.: “{e['exemplo'][:80]}”"})
+    if not evs and alertas:
+        a = alertas[0]
+        social.append({"sinal": f"Maior pico do chat ({a['rotulo']})", "acao": "Conferir o lance e priorizar corte", "formato": "Corte vertical 15–30 s",
+                       "t": a["t"], "evidencia": f"{a['msgs']} mensagens no minuto, {br_num(a['x'])}x o normal"})
+    for r in ranking:
+        if r["tipo"] == "atleta/time" and r["pct"] >= 3:
+            social.append({"sinal": f"{r['nome']} muito mencionada(o)", "acao": "Post sobre atuação, trajetória ou curiosidades",
+                           "formato": "Carrossel / feed", "evidencia": f"{n_br(r['n'])} mensagens ({br_num(r['pct'])}% do chat)"})
+            break
+    arb = next((r for r in ranking if r["nome"] == "Arbitragem e VAR"), None)
+    if arb and arb["pct"] >= 3:
+        social.append({"sinal": "Debate sobre arbitragem", "acao": "Enquete nos Stories ou conteúdo de discussão", "formato": "Stories com enquete",
+                       "evidencia": f"{n_br(arb['n'])} mensagens ({br_num(arb['pct'])}% do chat)"})
+    graca = next((b for b in bords_todos if b["humor"]), next((b for b in bords_todos if "?" not in b["frase"]), None))
+    if graca:
+        social.append({"sinal": f"Expressão repetida: “{graca['frase']}”", "acao": "Meme, repost autorizado ou conteúdo de identificação",
+                       "formato": "Meme / post estático", "t": graca["t"], "evidencia": f"{graca['pessoas']} pessoas diferentes escreveram"})
+    duv = next((r for r in ranking if r["nome"] == "Dúvidas sobre regras"), None)
+    if duv and duv["n"] >= 3:
+        social.append({"sinal": "Dúvida sobre regra", "acao": "Conteúdo explicativo curto", "formato": "Vídeo curto ou card no feed",
+                       "evidencia": f"{n_br(duv['n'])} mensagens com dúvida de regra" + (f". Ex.: “{perguntas[0]['texto'][:70]}”" if perguntas else "")})
+    junto = [a for a in alertas if a["t"] // 60 in narr_ev or (a["t"] // 60 - 1) in narr_ev]
+    if junto:
+        social.append({"sinal": f"Fala do narrador com repercussão ({junto[0]['rotulo']})", "acao": "Priorizar corte e distribuição",
+                       "formato": "Corte com o áudio da narração", "t": junto[0]["t"], "evidencia": f"narração marcou lance e o chat foi a {br_num(junto[0]['x'])}x o normal"})
+    elif not narracao:
+        social.append({"sinal": "Fala do narrador com repercussão", "acao": "Ligue “🎧 Ouvir a narração” para o site cruzar a fala com o pico do chat",
+                       "formato": "—", "evidencia": "sem narração transcrita nesta captura", "falta": True})
+    if picos_reac:
+        p = picos_reac[0]
+        social.append({"sinal": f"Reação coletiva de {p['reacao'].lower()} ({p['rotulo']})", "acao": "Conteúdo de engajamento e identificação com a torcida",
+                       "formato": "Reels com reações do chat", "t": p["t"], "evidencia": f"{p['pct']}% das mensagens do minuto ({p['n']})"})
+    # dica para o apresentador quando algo está subindo
+    sugestoes = []
+    for a in asc[:3]:
+        tema = a["tema"].strip("“”")
+        eh_tema = any(tema == nm for nm, _ in TEMAS_RADAR)
+        sugestoes.append(f"Um dos assuntos que mais cresceram aqui no chat nos últimos minutos é {tema.lower() if eh_tema else (tema if a['tema'][0] != '“' else 'o “' + tema + '”')}"
+                         f" (de {a['antes']} para {a['agora']} mensagens). O que vocês acham?")
+    return {"n": len(todas), "n_limpas": len(limpas), "spam": n_spam, "flood": n_flood, "de": t0, "ate": t1,
+            "rotulo_janela": f"{fmt_tempo(t0)} a {fmt_tempo(t1)}", "video_id": video_id,
+            "termometro": {"agora": agora, "normal": round(normal, 1), "x": round(agora / normal, 1), "minuto": fmt_tempo(mins[-2] * 60 if len(mins) >= 2 else mins[-1] * 60),
+                           "serie": serie[-60:], "serie_inicio": mins[-60:][0] * 60 if mins else 0, "alerta": agora >= 2 * normal and agora >= 10},
+            "alertas": alertas, "ranking": ranking[:14], "com_tema_pct": round(100 * com_tema / N), "ascensao": asc, "nuvem": nuvem,
+            "reacoes": reacoes, "picos_reacao": picos_reac[:6], "perguntas": perguntas, "bordoes": bords, "quadros": quadros,
+            "social": social, "sugestoes_apresentador": sugestoes}
+
+
+FASES = [("pre", "Pré-jogo", None, "comecou"), ("t1", "1º tempo", "comecou", "intervalo"), ("int", "Intervalo", "intervalo", "segundo"),
+         ("t2", "2º tempo", "segundo", "fim"), ("pos", "Pós-jogo", "fim", None)]
+
+
+def janela_fase(marcos, fase):
+    for k, _, a, b in FASES:
+        if k == fase:
+            de = marcos.get(a) if a else None
+            ate = marcos.get(b) if b else None
+            if a and de is None:
+                return None
+            return de, ate
+    return None
+
+
+def nomes_gritados(msgs):
+    """Nomes que o chat grita em MAIÚSCULAS (ex.: 'GOL DO SOSA'): o detector normal ignora tudo maiúsculo."""
+    cont = collections.Counter()
+    for m in msgs:
+        for w in re.findall(r"\b[A-ZÀ-Ý]{4,}\b", m["texto"]):
+            lw = re.sub(r"(.)\1{2,}", r"\1", w.lower())
+            if lw in LIMPA_NUVEM or lw in CANAL_NOMES or any(rx.search(lw) for _, rx in TEMAS_RADAR) or any(rx.search(lw) for _, rx in REACOES.values()):
+                continue
+            cont[lw] += 1
+    lim = max(10, len(msgs) // 300)
+    return {w for w, v in cont.most_common(10) if v >= lim}
+
+
+def radar_de_captura(c, janela="tudo"):
+    msgs = c.get("msgs") or []
+    marcos = c.get("marcos") or {}
+    de = ate = None
+    if janela == "10min" and msgs:
+        de = max(m["t"] for m in msgs) - 600
+    elif janela in {f[0] for f in FASES}:
+        jf = janela_fase(marcos, janela)
+        if not jf:
+            return {"vazio": True, "n": 0, "aviso": "Marque no botão quando essa fase começou para ver o recorte."}
+        de, ate = jf
+    nj = nomes_do_jogo({"titulo": c.get("titulo"), "nomes": nomes([{"texto": m["texto"], "likes": 0} for m in msgs[-5000:]])}) if msgs else set()
+    nj |= nomes_gritados(msgs[-8000:])
+    r = radar(msgs, de, ate, nj, c.get("comunidade"), c.get("narracao"), None if c.get("demo") else id_do_video(c.get("link", "")))
+    r["janela"], r["marcos"] = janela, {k: {"t": v, "rotulo": fmt_tempo(v)} for k, v in marcos.items()}
+    return r
+
+
+def prompt_briefing(r, tipo, amostra, titulo):
+    nomes_tipo = {"agora": "AGORA (últimos minutos)", "intervalo": "INTERVALO (resumo do 1º tempo)", "pos": "PÓS-JOGO", "pre": "PRÉ-JOGO"}
+    rk = "; ".join(f"{x['nome']} {br_num(x['pct'])}%" for x in r.get("ranking", [])[:8])
+    asc = "; ".join(f"{a['tema']} +{a['cresc']}% ({a['antes']}→{a['agora']})" for a in r.get("ascensao", [])) or "nada subindo forte"
+    al = "; ".join(f"{a['rotulo']} {a['msgs']} msgs ({br_num(a['x'])}x)" for a in r.get("alertas", [])[:5]) or "sem picos"
+    pg = "; ".join(f"“{p['texto']}” x{p['n']}" for p in r.get("perguntas", [])[:5]) or "nenhuma"
+    bd = "; ".join(f"“{b['frase']}” ({b['pessoas']} pessoas)" for b in r.get("bordoes", [])[:5]) or "nenhum"
+    rc = "; ".join(f"{k} {v}%" for k, v in (r.get("reacoes") or {}).get("pct", {}).items())
+    return f"""Você é analista de audiência da produção de uma transmissão esportiva ao vivo da CazéTV no YouTube.
+Gere um MINI BRIEFING {nomes_tipo.get(tipo, tipo)} para a equipe, com base SÓ nos dados abaixo (contados pelo código no chat).
+Live: {titulo}
+Janela analisada: {r.get('rotulo_janela')} da live · {n_br(r.get('n_limpas', 0))} mensagens (sem spam/flood)
+Ranking de assuntos (% das mensagens; uma mensagem pode ter mais de um assunto): {rk}
+Em ascensão (últimos 5 min x 5 anteriores): {asc}
+Picos do chat: {al}
+Perguntas recorrentes: {pg}
+Bordões/memes: {bd}
+Reações: {rc}
+Amostra de mensagens (anônimas):
+{chr(10).join('- ' + t for t in amostra)}
+
+Regras: o chat é a audiência ATIVA, não todos os espectadores; não invente lances que os dados não mostram; diga quando algo é incerto; seja direto, frases curtas, linguagem da CazéTV (próxima, sem formalidade); crítica a jogador não é crítica à transmissão; ignore ataques e discriminação (nunca sugira amplificá-los).
+Responda SÓ com JSON:
+{{"o_que_aconteceu":"2-3 frases","mobilizou":[{{"assunto":"...","evidencia":"número ou mensagem"}}],"transmissao":[{{"fala_apresentador":"frase pronta para o apresentador ler no ar","por_que":"..."}}],"social":[{{"acao":"...","formato":"Reels/TikTok/Shorts/Stories/feed","evidencia":"..."}}],"cuidado":"um risco ou ressalva, ou vazio"}}"""
+
+
+def gerar_briefing(r, tipo, amostra, titulo):
+    if r.get("vazio"):
+        raise ValueError(r.get("aviso") or "Ainda não há mensagens nessa janela.")
+    saida, erro = chamar_ia(prompt_briefing(r, tipo, amostra, titulo))
+    if erro or not saida:
+        raise ValueError(erro or "A IA não respondeu.")
+    try:
+        b = json.loads(saida[saida.index("{"):saida.rindex("}") + 1])
+    except Exception:
+        raise ValueError("A IA respondeu num formato inesperado. Tente de novo.")
+    return {"tipo": tipo, "janela": r.get("rotulo_janela"), "de": r.get("de"), "ate": r.get("ate"), "criado_em": time.time(), **b}
+
+
 def iniciar_captura(link, titulo, manual, cid=None, anterior=None):
     cid = cid or "cap_" + uuid.uuid4().hex[:10]
     c = anterior or {"id": cid, "status": "capturando", "etapa": "Conectando ao chat...", "link": link, "titulo": titulo,
                      "manual": manual, "criado_em": time.time(), "n": 0, "minutos": 0, "unidades": 0,
                      "orcamento": LIVE_ORCAMENTO, "msgs": [], "por_minuto": {}, "ultimas": [],
-                     "demo": link.strip().lower() == "demo-live"}
+                     "demo": link.strip().lower() in ("demo-live", "demo-aovivo")}
     for k, v in {"n": 0, "minutos": 0, "unidades": 0, "orcamento": LIVE_ORCAMENTO, "msgs": [], "por_minuto": {}, "ultimas": [],
                  "manual": manual or MANUAL_PADRAO, "titulo": titulo, "link": link, "criado_em": time.time()}.items():
         c.setdefault(k, v)  # capturas antigas salvas no banco podem não ter todos os campos
@@ -1987,7 +2406,7 @@ def api_status(job_id: str):
     return JOBS[job_id]
 
 
-VERSAO = 7  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
+VERSAO = 8  # sobe quando a análise ganha blocos novos; análises antigas são completadas ao abrir o histórico
 
 
 def completar(x):
@@ -2055,6 +2474,14 @@ def completar(x):
             x["audiencia"] = {}
             notas.append("sem audiência, curtidas e saídas de público: na época o site ainda não media isso")
         x["nota"] = nota_engajamento(x, ia)
+        if chat and not x.get("radar"):
+            off_, passo_ = x.get("offset", 0), 60
+            ms = [{"t": off_ + int(i) * passo_ + 30, "texto": t} for i, txs in (x.get("textos_por_barra") or {}).items() for t in txs]
+            if ms:
+                x["radar"] = radar(ms, None, None, nomes_do_jogo(x), x.get("comunidade"), x.get("narracao"), (x.get("video") or {}).get("id"))
+                x["radar"]["aprox"] = True
+                x["amostra_briefing"] = [m["texto"] for m in ms[:150]]
+                notas.append("Radar da Torcida montado com a amostra de mensagens que a análise antiga guardou (até 25 por minuto), então os números são aproximados")
         if chat:
             x["avaliacao"] = avaliar_live(x, ia, x.get("categoria", "auto"))
             x["comparacao"] = comparar_lives(x)
@@ -2106,12 +2533,85 @@ def api_apagar(aid: str):
     return {"ok": True}
 
 
+@app.get("/api/live/{cid}/radar")
+def api_radar(cid: str, janela: str = "tudo"):
+    c = CAPTURAS.get(cid)
+    if not c:
+        raise HTTPException(404, "Captura não encontrada.")
+    return radar_de_captura(c, janela)
+
+
+class Marco(BaseModel):
+    marco: str
+
+
+@app.post("/api/live/{cid}/marcar")
+def api_marcar(cid: str, p: Marco):
+    c = CAPTURAS.get(cid)
+    if not c or p.marco not in ("comecou", "intervalo", "segundo", "fim", "limpar"):
+        raise HTTPException(404, "Captura ou marcador inválido.")
+    if p.marco == "limpar":
+        c["marcos"] = {}
+    else:
+        agora = max([m["t"] for m in c.get("msgs") or []] or [0])
+        if c.get("inicio_live") and not c.get("demo"):
+            agora = max(agora, int(time.time() - c["inicio_live"]))
+        c.setdefault("marcos", {})[p.marco] = agora
+    guardar_captura(c)
+    return {k: {"t": v, "rotulo": fmt_tempo(v)} for k, v in (c.get("marcos") or {}).items()}
+
+
+class PedidoBriefing(BaseModel):
+    tipo: str = "agora"
+
+
+def _janela_briefing(tipo):
+    return {"agora": "10min", "intervalo": "t1", "pos": "tudo", "pre": "pre"}.get(tipo, "10min")
+
+
+@app.post("/api/live/{cid}/briefing")
+def api_briefing(cid: str, p: PedidoBriefing):
+    c = CAPTURAS.get(cid)
+    if not c:
+        raise HTTPException(404, "Captura não encontrada.")
+    if time.time() - c.get("ultimo_briefing", 0) < 20:
+        raise HTTPException(429, "Espere alguns segundos entre um briefing e outro.")
+    c["ultimo_briefing"] = time.time()
+    r = radar_de_captura(c, _janela_briefing(p.tipo))
+    if r.get("vazio") and p.tipo == "intervalo":
+        r = radar_de_captura(c, "tudo")  # sem marcador: usa tudo que foi capturado
+    ms = [m for m in c.get("msgs") or [] if r.get("de") is not None and r["de"] <= m["t"] <= r["ate"]]
+    amostra = [m["texto"][:140] for m in random.Random(len(ms)).sample(ms, min(80, len(ms)))] if ms else []
+    try:
+        b = gerar_briefing(r, p.tipo, amostra, c.get("titulo", ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    c.setdefault("briefings", []).append(b)
+    guardar_captura(c)
+    return c["briefings"]
+
+
+@app.post("/api/historico/{hid}/briefing")
+def api_briefing_hist(hid: str, p: PedidoBriefing):
+    x = pegar(hid)
+    if not x or not x.get("radar") or x["radar"].get("vazio"):
+        raise HTTPException(400, "Esta análise não tem dados do Radar.")
+    r = x["radar"] if p.tipo != "intervalo" else (x.get("radar_fases") or {}).get("t1") or x["radar"]
+    try:
+        b = gerar_briefing(r, p.tipo, (x.get("amostra_briefing") or [])[:80], x.get("titulo", ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    x.setdefault("briefings", []).append(b)
+    salvar(x)
+    return x["briefings"]
+
+
 @app.post("/api/live/iniciar")
 def api_live_iniciar(p: Pedido):
     link = p.link.strip()
     if not link:
         raise HTTPException(400, "Cole o link da live.")
-    if link.lower() != "demo-live":
+    if link.lower() not in ("demo-live", "demo-aovivo"):
         if not YT_KEY:
             raise HTTPException(400, "Falta configurar a chave da API do YouTube (YOUTUBE_API_KEY) no servidor.")
         try:
@@ -2119,7 +2619,7 @@ def api_live_iniciar(p: Pedido):
         except ValueError as e:
             raise HTTPException(400, str(e))
         for c in CAPTURAS.values():
-            if c["status"] == "capturando" and c["link"] != "demo-live" and id_do_video(c["link"]) == vid:
+            if c["status"] == "capturando" and not c.get("demo") and id_do_video(c["link"]) == vid:
                 return estado_publico(c)
     c = iniciar_captura(link, p.titulo.strip(), p.manual.strip() or MANUAL_PADRAO)
     c["categoria"] = p.categoria if p.categoria in CATEGORIAS else "auto"

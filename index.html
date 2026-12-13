@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radar do Chat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f3f5f7;--panel:#fff;--ink:#14212b;--muted:#5b6b78;--line:#d9e0e6;--accent:#e8a400;--accent-ink:#3a2a00;--deep:#0f3b4c;--hot:#d2452e;--display:"Barlow Condensed","Arial Narrow",sans-serif;--body:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0d161c;--panel:#142129;--ink:#e6edf2;--muted:#93a4b1;--line:#24343f;--accent:#f2b51c;--accent-ink:#2a1e00;--deep:#7fc3d9;--hot:#ff7a62;color-scheme:dark}}
@@ -68,7 +68,7 @@ pre.raw{white-space:pre-wrap;font:12px/1.45 var(--mono);background:var(--bg);bor
 .seo pre{white-space:pre-wrap;font:13px/1.5 var(--mono, monospace);background:var(--bg, #f6f6f2);padding:10px;margin:6px 0;border:1px solid var(--line)}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:14px}
 @media (max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}}
-.tiles .stat b{font-size:28px}.up{color:#1d7a46}.down{color:var(--hot)}
+.tiles .stat b{font-size:28px}.up{color:#00A651}.down{color:var(--hot)}
 @media (prefers-color-scheme:dark){.up{color:#5fd193}}
 table.rk{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}table.rk td,table.rk th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 table.rk th{font:600 11px var(--mono);text-transform:uppercase;color:var(--muted)}table.rk td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -119,7 +119,7 @@ h3.sub{font-size:18px;margin-top:18px}
 .bonsruins>div{border:1px solid var(--line);border-top:5px solid var(--deep);padding:12px}.bonsruins>div.ruim{border-top-color:var(--hot)}
 .bonsruins .big{font:700 34px var(--display)}
 .tema20{display:grid;grid-template-columns:34px 1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:start}
-.tema20 .i{font:700 20px var(--display);color:var(--muted)}.f-alta{color:#1d7a46}.f-baixa{color:var(--muted)}.f-média,.f-media{color:#b37400}
+.tema20 .i{font:700 20px var(--display);color:var(--muted)}.f-alta{color:#00A651}.f-baixa{color:var(--muted)}.f-média,.f-media{color:#b37400}
 .stat.clic{cursor:pointer;outline:2px solid transparent}.stat.clic:hover{outline-color:var(--hot)}.stat .ver{display:block;font:600 11px var(--mono);color:var(--hot);margin-top:4px}
 .tl{margin-top:18px;border:1px solid var(--line);padding:14px 14px 10px}
 .tl svg{width:100%;height:auto;display:block;overflow:visible}
@@ -132,10 +132,10 @@ h3.sub{font-size:18px;margin-top:18px}
 .det{border:2px solid var(--accent);padding:12px;margin:4px 0 12px}
 .top10{margin:8px 0 0;padding-left:22px;display:grid;gap:4px;font-size:14px}
 .regras{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.regras span{border:1px solid var(--line);padding:3px 8px;background:var(--bg)}
-.mfs{display:grid;gap:10px;margin-top:6px}.mf{border-left:4px solid var(--line);padding-left:10px}.mf.ok{border-left-color:#1d7a46}
+.mfs{display:grid;gap:10px;margin-top:6px}.mf{border-left:4px solid var(--line);padding-left:10px}.mf.ok{border-left-color:#00A651}
 .mfh{font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.selo{font:700 11px var(--mono);padding:1px 6px;border:1px solid var(--muted);color:var(--muted)}
-.mf.ok .selo{border-color:#1d7a46;color:#1d7a46}
-.mfbar{position:relative;height:10px;background:var(--bg);border:1px solid var(--line);margin-top:4px}.mfbar i{display:block;height:100%;background:var(--muted)}.mf.ok .mfbar i{background:#1d7a46}
+.mf.ok .selo{border-color:#00A651;color:#00A651}
+.mfbar{position:relative;height:10px;background:var(--bg);border:1px solid var(--line);margin-top:4px}.mfbar i{display:block;height:100%;background:var(--muted)}.mf.ok .mfbar i{background:#00A651}
 .mfbar .linha60{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
 .relogio{font-size:15px;border-left:4px solid var(--hot);padding:4px 10px;background:color-mix(in srgb,var(--hot) 7%,transparent)}
 .faixa{border:1px dashed var(--line);padding:6px 10px 8px;margin:6px 0;background:color-mix(in srgb,var(--accent) 5%,transparent)}
@@ -144,7 +144,7 @@ h3.sub{font-size:18px;margin-top:18px}
 .tlink{font:700 12px var(--mono);white-space:nowrap;color:var(--hot);text-decoration:none;border:1px solid var(--hot);padding:1px 6px}
 a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);border-color:var(--line);font-weight:500}
 .sig .mais{padding:6px 10px;font-size:13px;margin-top:6px}.sig .todas{max-height:420px;overflow:auto;border-top:1px solid var(--line);margin-top:6px}
-.regua{display:flex;justify-content:space-between;width:150px;margin-top:8px;border-top:3px solid;border-image:linear-gradient(90deg,var(--hot),#b37400,#1d7a46) 1;font:600 11px var(--mono);color:var(--muted);padding-top:2px}
+.regua{display:flex;justify-content:space-between;width:150px;margin-top:8px;border-top:3px solid;border-image:linear-gradient(90deg,var(--hot),#b37400,#00A651) 1;font:600 11px var(--mono);color:var(--muted);padding-top:2px}
 .fora{font-size:13px;border:1px dashed var(--line);padding:8px 12px;margin-top:8px;color:var(--muted)}.fora ul{margin:4px 0 0;padding-left:18px}.fora b{color:var(--ink)}
 .modo-chat{border-left:5px solid;padding:6px 12px;margin:4px 0 10px;background:var(--bg)}
 .janela{position:fixed;inset:0;background:rgba(10,18,24,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
@@ -162,16 +162,159 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
 .ahead .tr{height:10px;background:var(--bg);border:1px solid var(--line)}.ahead .tr i{display:block;height:100%}
 @media (max-width:700px){.ahead{grid-template-columns:1fr 60px 40px}}
 .acomp{border-left:5px solid var(--deep);padding:8px 12px;margin:12px 0;background:var(--bg)}
+.capRadar{grid-column:1/-1;border-top:3px solid var(--ink);margin-top:14px;padding-top:12px}
+.rtit{font-size:24px;text-transform:uppercase;margin-bottom:8px}
+.rtopo{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:end;margin-bottom:10px}
+.rjan{padding:6px 8px;border:1px solid var(--line);background:var(--bg);font:inherit}
+.etapa{border:1px solid var(--line);padding:12px 14px;margin:12px 0;display:grid;gap:10px}
+.etq{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.etq b{font:700 22px/1 var(--display);text-transform:uppercase}.etn{background:var(--ink);color:var(--panel);font:700 16px/1 var(--display);padding:5px 9px}
+.tag{font:600 11px/1 var(--mono);text-transform:uppercase;padding:4px 6px;border:1px solid}.tag.ok{color:#00A651;border-color:#00A651}.tag.ia{color:var(--deep);border-color:var(--deep)}.tag.prop{color:var(--hot);border-color:var(--hot)}
+.sub2{font:700 17px/1.2 var(--display);text-transform:uppercase;margin:4px 0}
+.termo{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:end;border-left:6px solid var(--deep);padding:8px 12px;background:var(--bg)}
+.termo.quente{border-left-color:var(--hot)}.tn{font:700 56px/1 var(--display)}.tn small{font-size:18px;color:var(--muted)}
+.alerta{margin-top:6px;background:var(--hot);color:#fff;font-weight:700;padding:6px 10px;animation:pis 1.2s infinite alternate}@keyframes pis{to{opacity:.75}}
+.spk{display:flex;align-items:end;gap:2px;height:90px}.spk i{flex:1;background:var(--deep);min-width:2px}
+@media (max-width:700px){.termo{grid-template-columns:1fr}}
+.alst{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:6px 14px;font-size:14px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media (max-width:760px){.g2{grid-template-columns:1fr}}
+.bx{border:1px solid var(--line);padding:10px 12px}
+.asc{padding:5px 0;border-bottom:1px dashed var(--line)}.up{color:#00A651;font-weight:700}
+.rkl{display:grid;grid-template-columns:200px 1fr 52px;gap:8px;align-items:center;font-size:14px;padding:2px 0}.rkl .tr{height:10px;background:var(--bg);border:1px solid var(--line)}.rkl .tr i{display:block;height:100%;background:var(--deep)}
+.nuvem{line-height:1.25;text-align:center;padding:6px}.nuvem span{display:inline-block;margin:2px 6px;font-family:var(--display);font-weight:700}
+.reac{display:flex;align-items:end;gap:1px;height:90px;margin-top:8px}.reac div{flex:1;display:flex;flex-direction:column-reverse;height:100%}.reac i{display:block;width:100%}
+.eixo{display:flex;justify-content:space-between;font:12px var(--mono);color:var(--muted)}.sw{display:inline-block;width:10px;height:10px;margin-right:5px}
+.fala{border-left:4px solid var(--accent);padding:6px 10px;background:var(--bg);margin:6px 0}
+.brief{border:2px solid var(--deep);padding:10px 14px;margin-top:10px}.brief p{margin:6px 0}.bhd{border-bottom:1px solid var(--line);padding-bottom:4px}
+.quadros{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.quadro{background:#0f1d26;color:#fff;padding:12px 14px;display:grid;gap:4px;align-content:start;border-top:5px solid #f2b51c}
+.quadro .qtit{font:700 20px/1.1 var(--display);text-transform:uppercase;color:#f2b51c}.quadro p{margin:2px 0;font-size:14px}.quadro a,.quadro .linkbtn{color:#7fc3d9}
+.qbig{font:700 36px/1.05 var(--display)}.qbig2{font:700 20px/1.2 var(--display)}.qcrit{color:#9fb3c1;font-size:12px!important}.qq{color:#d6e2ea;font-style:italic}
+.qlist{margin:0;padding-left:20px}.qlist li{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:1px 0}
+.tabw{overflow:auto}.soc{width:100%;border-collapse:collapse;font-size:14px}.soc th{text-align:left;font:700 14px var(--display);text-transform:uppercase;border-bottom:2px solid var(--ink);padding:6px}
+.soc td{border-bottom:1px solid var(--line);padding:6px;vertical-align:top}.soc tr.falta td{color:var(--muted)}
+.telao{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 20% 10%,#1d3a4a,#070d11 70%);display:flex;align-items:center;justify-content:center;padding:4vh 4vw}.telao[hidden]{display:none}
+.tbox{width:min(1100px,100%);color:#fff;display:grid;gap:2vh}.ttop{display:flex;justify-content:space-between;align-items:center;font:700 16px var(--mono);color:#f2b51c;letter-spacing:.1em}
+.tbox h2{font:800 clamp(40px,7vw,96px)/.95 var(--display);text-transform:uppercase;border-left:12px solid #f2b51c;padding-left:20px}
+.tcorpo{font-size:clamp(18px,2.4vw,30px)}.tcorpo .qbig{font-size:clamp(48px,8vw,120px)}.tcorpo .qbig2{font-size:clamp(28px,4vw,56px)}.tcorpo .qlist li{font-size:clamp(20px,2.6vw,34px);padding:6px 0;border-bottom:1px solid #2a4250}.tcorpo .qcrit{font-size:16px!important}
+.trod{font:13px var(--mono);color:#7f95a3}.ttop .btn{background:transparent;color:#fff;border-color:#f2b51c}
+
+/* ===== TEMA "GC de transmissão": tarjas e placar como os gráficos de um jogo ao vivo ===== */
+:root{--bg:#FFFFFF;--panel:#FFFFFF;--ink:#000000;--muted:#4D4D4D;--line:#DADADA;--accent:#FFD100;--accent-ink:#000000;--deep:#0047FF;--hot:#E10600;--grama:#00A651;
+  --display:"Archivo","Arial Narrow",sans-serif;--body:"Archivo",system-ui,sans-serif;--mono:"Archivo",system-ui,sans-serif;color-scheme:light}
+body{font:16px/1.55 var(--body);font-variation-settings:"wdth" 100;font-variant-numeric:tabular-nums;background:#fff}
+h1,h2,h3{font-family:var(--display);font-weight:900;font-style:italic;font-variation-settings:"wdth" 62;letter-spacing:-.005em}
+/* placar no topo */
+.bug-wrap{display:block;border:0;padding:28px 0 22px;background:none}
+.bug{display:inline-flex;align-items:stretch;font:italic 900 clamp(30px,6vw,64px)/1 var(--display);font-variation-settings:"wdth" 62;text-transform:uppercase;filter:drop-shadow(0 6px 0 rgba(0,0,0,.12))}
+.bug-vivo{background:var(--hot);color:#fff;font-size:.32em;display:flex;align-items:center;gap:.4em;padding:0 .9em;font-variation-settings:"wdth" 80;letter-spacing:.04em}
+.bug-vivo::before{content:"";width:.6em;height:.6em;border-radius:50%;background:#fff;animation:vivo 1.4s ease-in-out infinite}
+@keyframes vivo{50%{opacity:.25}}
+.bug-nome{background:#000;color:#fff;padding:.18em .45em .14em}
+.bug-placar{background:var(--accent);color:#000;padding:.18em .5em .14em .7em;clip-path:polygon(.35em 0,100% 0,calc(100% - .35em) 100%,0 100%);margin-left:-.2em;display:flex;align-items:baseline;gap:.2em;min-width:2.6em;justify-content:flex-end}
+.bug-placar small{font-size:.3em;font-style:normal;font-variation-settings:"wdth" 80;font-weight:700}
+.lema{font:italic 800 clamp(20px,2.6vw,28px)/1.15 var(--display);font-variation-settings:"wdth" 75;margin:16px 0 4px;color:#000}
+.sub{color:var(--muted);margin:0;max-width:62ch}
+@media (prefers-reduced-motion:reduce){.bug-vivo::before{animation:none}}
+/* seções: título vira tarja de GC */
+.card{border:0;border-top:6px solid #000;padding:0 0 22px;background:#fff}
+.card h2{font-size:clamp(26px,3.4vw,36px);line-height:1;text-transform:uppercase;background:#000;color:#fff;display:inline-flex;padding:.16em .9em .12em .3em;clip-path:polygon(0 0,100% 0,calc(100% - .45em) 100%,0 100%);margin-bottom:14px;gap:12px}
+.card h2 .badge{font:600 13px/1 var(--body);font-style:normal;text-transform:none;letter-spacing:0;background:transparent;color:var(--accent);border:1px solid var(--accent);align-self:center}
+.card h2 .badge.demo{color:#fff;border-color:#fff;background:var(--hot)}
+.num{background:var(--accent);color:#000;font:italic 900 .8em/1 var(--display);width:1.25em;height:1.1em;font-variation-settings:"wdth" 62;clip-path:polygon(.2em 0,100% 0,calc(100% - .2em) 100%,0 100%)}
+h3{text-transform:none}
+/* etiquetas em texto normal, sem letra de máquina */
+.badge,.tag{font:600 12px/1.2 var(--body);text-transform:none;letter-spacing:0;padding:3px 8px}
+.badge{border:1px solid currentColor}.badge.code{color:var(--deep)}.badge.demo{color:var(--hot)}
+.tag.ok{color:var(--grama);border-color:var(--grama)}
+/* modos e passos */
+.modos{border:0;gap:0;margin-bottom:18px}
+.modo{font:italic 900 26px/1.05 var(--display);font-variation-settings:"wdth" 62;text-transform:uppercase;border-bottom:6px solid var(--line);padding:12px 14px}
+.modo small{font:500 14px/1.3 var(--body);font-style:normal;text-transform:none;font-variation-settings:"wdth" 100}
+.modo.on{background:transparent;color:#000;border-bottom-color:var(--accent)}.modo.on small{color:var(--muted)}
+.modo[data-modo=live].on{background:transparent;color:#000;border-bottom-color:var(--hot)}
+.passos li{border:0;border-left:4px solid var(--line);padding:4px 12px}
+.passos li::before{font:italic 900 30px/1 var(--display);font-variation-settings:"wdth" 62;color:#000}
+/* botões: tarja amarela inclinada */
+.btn{background:var(--accent);color:#000;border:0;font:italic 900 19px/1 var(--display);font-variation-settings:"wdth" 70;text-transform:uppercase;padding:13px 24px 11px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.btn:hover:not(:disabled){background:#000;color:var(--accent)}
+.btn.alt{background:#EDEDED;color:#000}.btn.alt:hover:not(:disabled){background:#000;color:#fff}
+:focus-visible{outline:3px solid var(--deep);outline-offset:3px}
+input[type=text],textarea,select,#categoria,.rjan{background:#fff;border:0;border-bottom:2px solid #000;padding:10px 4px}
+input[type=text]:focus,textarea:focus{border-bottom-color:var(--accent);outline:none;box-shadow:0 2px 0 var(--accent)}
+label{font-weight:700}
+.linkbtn{color:var(--deep);font-weight:600}
+/* números */
+.stats{background:none;border:0;gap:0}.stat{border-left:4px solid var(--accent);padding:6px 14px}
+.stat b{font:italic 900 40px/1 var(--display);font-variation-settings:"wdth" 62}
+.chip{background:#F2F2F2;border:0}
+.peak{border:0;border-left:6px solid var(--hot);background:#FAFAFA}
+/* captura ao vivo */
+.capbox{border:0;border-top:6px solid var(--hot);background:#fff;padding:14px 0}
+/* radar */
+.etapa{border:0;border-top:2px solid #000;padding:14px 0 6px;margin:18px 0 0}
+.etq{border:0;padding:0;gap:12px}
+.etq b{font:italic 900 30px/1 var(--display);font-variation-settings:"wdth" 62;text-transform:uppercase}
+.etn{background:var(--accent);color:#000;font:italic 900 24px/1 var(--display);font-variation-settings:"wdth" 62;padding:4px 12px;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+.sub2{font:italic 800 21px/1.15 var(--display);font-variation-settings:"wdth" 75;text-transform:none}
+.bx{border:0;background:#F7F7F7;padding:12px 14px}
+.termo{background:#000;color:#fff;border-left:0;padding:14px 18px}.termo .hint,.termo span{color:#BDBDBD}
+.termo .spk i{background:var(--accent)}.termo.quente{box-shadow:inset 6px 0 0 var(--hot)}
+.tn{font:italic 900 72px/1 var(--display);font-variation-settings:"wdth" 62;color:var(--accent)}.tn small{font:600 16px var(--body);color:#BDBDBD;font-style:normal}
+.alerta{background:var(--hot);animation:none}
+.up{color:var(--grama)}.rkl .tr i{background:#000}
+.fala{border-left:6px solid var(--accent);background:#FFF8D6}
+.brief{border:0;border-left:6px solid #000;background:#F7F7F7}
+.quadro{background:#000;border:0;box-shadow:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+.quadro .qtit{font:italic 900 26px/1 var(--display);font-variation-settings:"wdth" 62;text-transform:uppercase;color:var(--accent);background:none}
+.qbig{font:italic 900 48px/1 var(--display);font-variation-settings:"wdth" 62}.qbig2{font:italic 800 22px/1.15 var(--display);font-variation-settings:"wdth" 75}
+.soc th{font:italic 800 16px var(--display);font-variation-settings:"wdth" 75;text-transform:none}
+.telao{background:#000}
+.tbox h2{font:italic 900 clamp(48px,9vw,120px)/.9 var(--display);font-variation-settings:"wdth" 62;text-transform:uppercase;border:0;padding:0;background:none}
+.tbox h2::after{content:"";display:block;width:3.2em;height:.16em;background:var(--accent);margin-top:.12em;clip-path:polygon(.1em 0,100% 0,calc(100% - .1em) 100%,0 100%)}
+.ttop{font:italic 800 18px var(--display);font-variation-settings:"wdth" 75;letter-spacing:0;color:var(--hot)}.ttop .btn{background:#fff;color:#000}
+.trod{font:500 14px var(--body);color:#8A8A8A}
+.janela .jbox{border:0;border-top:6px solid #000}
+/* nota da live */
+.ablk{border:0;border-left:4px solid #000;background:#F7F7F7}
+.ablk b{font-family:var(--display)!important;font-style:italic;font-weight:900!important;font-variation-settings:"wdth" 62}
+.atopo .n{font-variation-settings:"wdth" 62!important;font-style:italic;margin-bottom:8px}
+.sub2 .hint,.rtit .hint,.etq .hint{font:500 13px/1.3 var(--body)!important;font-style:normal!important;font-variation-settings:"wdth" 100!important;text-transform:none!important}
+.rtit{font-size:30px;text-transform:uppercase}
+
+/* ===== hero no estilo das artes de jogo: amarelo, título gigante, selo verde sobreposto, linhas do campo ===== */
+.hero{position:relative;background:var(--accent);color:#000;padding:28px clamp(18px,4vw,44px) 34px;margin:0 calc(50% - 50vw) 8px;padding-left:max(clamp(18px,4vw,44px),calc(50vw - 504px));padding-right:max(clamp(18px,4vw,44px),calc(50vw - 504px));overflow:hidden;border-bottom:10px solid #000}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:linear-gradient(90deg,var(--grama) 0 50%,#000 50%)}
+.hero .bug-placar{background:#fff}
+.campo{position:absolute;right:-60px;top:-30px;width:min(620px,70vw);color:#000;opacity:.09;transform:rotate(-8deg);pointer-events:none}
+.hero .bug{position:relative;filter:none;font-size:clamp(20px,3vw,30px)}
+.manchete{position:relative;margin:22px 0 0;font:italic 900 clamp(48px,8vw,104px)/.86 var(--display);font-variation-settings:"wdth" 62;text-transform:uppercase;letter-spacing:-.01em;color:#000;max-width:16ch}
+.manchete .linha2{display:block;color:#fff;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:6px 6px 0 #000;margin-left:.5em}
+.selo{position:absolute;right:clamp(18px,8vw,120px);top:clamp(110px,12vw,150px);background:var(--grama);color:#fff;font:italic 900 clamp(18px,2.4vw,28px)/1 var(--display);font-variation-settings:"wdth" 70;text-transform:uppercase;padding:.5em .8em .42em;transform:rotate(-6deg);box-shadow:5px 5px 0 #000;border:3px solid #000}
+.hero .sub{position:relative;color:#000;font-size:17px;font-weight:500;max-width:52ch;margin-top:22px}
+@media (max-width:760px){.selo{position:relative;right:auto;top:auto;display:inline-block;margin-top:16px}.manchete .linha2{margin-left:0}}
+/* detalhes de marca nas seções: faixa verde-amarela embaixo da tarja do título */
+.card{border-top-width:6px}
+.card h2{box-shadow:0 6px 0 -0px var(--accent)}
+.quadro{border-top:0;box-shadow:inset 0 6px 0 var(--accent)}
+.telao{background:linear-gradient(100deg,#000 0 84%,var(--grama) 84% 86%,var(--accent) 86% 90%,#000 90%)}.telao .tbox{max-width:min(980px,76vw)}
+.modo.on{border-bottom-color:var(--accent)}
+.wrap{padding-top:0}body{overflow-x:hidden}
 </style>
 </head>
 <body>
+
 <div class="wrap">
-<header>
-  <div>
-    <h1>Radar do <span>Chat</span></h1>
-    <p>Cole o link de um vídeo ou live do YouTube. O sistema lê os comentários pela API oficial, compara o vídeo com o próprio canal, acha os momentos e pedidos do público, e a IA sugere cortes e SEO para cada rede.</p>
+<header class="hero">
+  <svg class="campo" viewBox="0 0 600 400" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4"><rect x="20" y="20" width="560" height="360"/><line x1="300" y1="20" x2="300" y2="380"/><circle cx="300" cy="200" r="62"/><rect x="20" y="110" width="80" height="180"/><rect x="500" y="110" width="80" height="180"/><circle cx="300" cy="200" r="4" fill="currentColor"/></g></svg>
+  <div class="bug" aria-label="Radar do Chat">
+    <span class="bug-vivo">ao vivo</span>
+    <span class="bug-nome">Radar do Chat</span>
+    <span class="bug-placar"><span id="bugN">–</span><small>msgs/min</small></span>
   </div>
-  <div class="flow"><b>1 Link</b><b>2 Resumo</b><b>3 Números</b><b>4 Público</b><b>5 IA</b><b>6 Histórico</b></div>
+  <h1 class="manchete">A torcida também <span class="linha2">pauta o jogo.</span></h1>
+  <span class="selo">o chat é a arquibancada</span>
+  <p class="sub">Cola o link da live ou do vídeo. O site escuta o chat, mostra o que tá mobilizando a torcida e sugere o que fazer na transmissão e nas redes.</p>
 </header>
 
 <section class="card">
@@ -212,7 +355,7 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
     <span class="status" id="st" role="status"></span>
   </div>
   <p class="hint" id="cfg"></p>
-  <p class="hint teste" hidden><button class="linkbtn" id="demo" type="button">teste: comentários fictícios</button> · <button class="linkbtn" id="demolive" type="button">teste: live fictícia</button></p>
+  <p class="hint teste" hidden><button class="linkbtn" id="demo" type="button">teste: comentários fictícios</button> · <button class="linkbtn" id="demolive" type="button">teste: live fictícia</button> · <button class="linkbtn" id="demoaovivo" type="button">teste: live fictícia AO VIVO (Radar)</button></p>
   <p class="hint" id="pingInfo" hidden>Para o site não "dormir" no meio da live, deixe esta página aberta ou cadastre <code id="pingurl"></code> no cron-job.org (grátis), a cada 10 minutos.</p>
   <div id="ouvir" class="hint"></div>
   <div id="capturas"></div>
@@ -225,6 +368,11 @@ a.tlink:hover{background:var(--hot);color:#fff}.tlink.sem{color:var(--muted);bor
   <div id="atualizadaBox"></div>
   <div id="notaBox"></div>
   <div id="audBox"></div>
+</section>
+<section class="card" style="margin-top:20px" id="radarCard" hidden>
+  <h2><span class="num">R</span>Radar da Torcida <span class="badge code">escutar · interpretar · direcionar · ativar</span></h2>
+  <p class="hint">O que mobilizou o chat, o que a produção pode fazer na transmissão e o que vira conteúdo nas redes.</p>
+  <div id="radarBox"></div>
 </section>
 <section class="card" style="margin-top:20px">
   <h2><span class="num">3</span>Números e comparação com o canal <span class="badge code">calculado pelo código</span></h2>
@@ -335,7 +483,7 @@ async function startLive(link){
     const j=await r.json();if(!r.ok)throw new Error(j.detail||"Erro ao iniciar a captura.");status("");trackLive(j.id)}catch(e){status(e.message,"err")}
 }
 $("golive").onclick=()=>{const l=$("link").value.trim();if(!l)return status("Cole o link da live.","err");startLive(l)};
-$("demolive").onclick=()=>startLive("demo-live");
+$("demolive").onclick=()=>startLive("demo-live");$("demoaovivo").onclick=()=>startLive("demo-aovivo");
 function trackLive(id){if(capPoll[id])return;capPoll[id]=1;tickLive(id)}
 async function tickLive(id){
   let c;try{const r=await fetch("/api/live/"+id);if(!r.ok){delete capPoll[id];return}c=await r.json()}catch(e){return setTimeout(()=>tickLive(id),8000)}
@@ -346,7 +494,9 @@ async function tickLive(id){
   setTimeout(()=>tickLive(id),5000);
 }
 function renderCap(c){
+  if(c.status==="capturando"){const pm=c.por_minuto||{},ks=Object.keys(pm).map(Number);if(ks.length){const m=Math.max(...ks);const b=document.getElementById("bugN");if(b)b.textContent=pm[m-1]??pm[m]??0}}
   let box=document.getElementById("cap_"+c.id);
+  if(c.status==="capturando"&&!window.radarTimer[c.id])setTimeout(()=>{if(!window.radarTimer[c.id]){window.radarTimer[c.id]=1;radarLive(c.id)}},0);
   if(!box){box=document.createElement("div");box.id="cap_"+c.id;box.className="capbox";
     box.innerHTML='<div class="capPlayer"></div><div class="capInfo" style="display:grid;gap:8px"></div>';$("capturas").prepend(box)}
   const pl=box.querySelector(".capPlayer"),vid=idYT(c.link);
@@ -381,6 +531,139 @@ $("capturas").onclick=async e=>{
 };
 fetch("/api/live").then(r=>r.json()).then(l=>l.forEach(c=>{renderCap(c);if(c.status==="capturando"||c.status==="analisando")trackLive(c.id)})).catch(()=>{});
 
+/* ===== RADAR DA TORCIDA (escutar → interpretar → direcionar → ativar) ===== */
+const RJ=window.RJ={};   // janela escolhida por captura/análise
+const FASES_R=[["tudo","Tudo"],["10min","Últimos 10 min"],["pre","Pré-jogo"],["t1","1º tempo"],["int","Intervalo"],["t2","2º tempo"],["pos","Pós-jogo"]];
+const MARCOS=[["comecou","▶ Começou o jogo"],["intervalo","⏸ Intervalo"],["segundo","▶ 2º tempo"],["fim","■ Fim de jogo"]];
+function linkT(vid,t){return t!=null&&vid?` <a href="https://youtu.be/${vid}?t=${Math.max(0,t-20)}" target="_blank" rel="noopener">▶ assistir</a>`:""}
+function etapa(n,nome,txt,tag){return `<div class="etq"><span class="etn">${n}</span><b>${nome}</b><span class="hint" style="margin:0">${txt}</span>${tag==="ok"?'<span class="tag ok">funciona hoje</span>':tag==="ia"?'<span class="tag ia">funciona hoje · usa IA</span>':'<span class="tag prop">proposta / evolução</span>'}</div>`}
+function radarHTML(r,o){
+  if(!r||r.vazio)return `<p class="hint">${esc((r&&r.aviso)||"Ainda não chegaram mensagens suficientes para o Radar.")}</p>${o.live?marcosHTML(r||{},o):""}`;
+  const vid=r.video_id,tm=r.termometro||{},q=r.quadros||{},mxs=Math.max(1,...(tm.serie||[1]));
+  const rk=r.ranking||[],mxr=Math.max(1,...rk.map(x=>x.pct));
+  const nv=r.nuvem||[],mxn=Math.max(1,...nv.map(x=>x.n)),mnn=Math.min(...nv.map(x=>x.n));
+  const rc=(r.reacoes||{}),cores={"Entusiasmo":"#00A651","Frustração":"var(--hot)","Surpresa":"#7a4fd1","Humor":"var(--accent)"};
+  const pm=rc.por_minuto||{},nm=Object.values(pm)[0]?.length||0,mxm=Math.max(1,...Array.from({length:nm},(_,i)=>Object.values(pm).reduce((s,a)=>s+a[i],0)));
+  const ini=rc.inicio||0,passo=Math.max(1,Math.ceil(nm/90));
+  const colunas=[];for(let i=0;i<nm;i+=passo){const tot={};let s=0;for(const k in pm){tot[k]=pm[k].slice(i,i+passo).reduce((a,b)=>a+b,0);s+=tot[k]}colunas.push({i,tot,s})}
+  const mxc=Math.max(1,...colunas.map(c=>c.s));
+  const brief=(o.briefings||[]).slice().reverse();
+  return `
+  <div class="rtopo"><div><b>${n(r.n_limpas)}</b> mensagens analisadas · janela ${esc(r.rotulo_janela||"")} da live${r.aprox?" · <b>aproximado</b> (amostra da análise antiga)":""}
+    <br><span class="hint" style="margin:0">Limpeza: ${n(r.spam||0)} com link/spam e ${n(r.flood||0)} repetidas pela mesma pessoa ficaram de fora. O chat é a audiência <b>ativa</b>, não todos os espectadores.</span></div>
+    ${o.janelas?`<label class="hint" style="margin:0">Recorte <select class="rjan" data-alvo="${esc(o.alvo)}">${FASES_R.filter(([k])=>o.janelas.includes(k)).map(([k,l])=>`<option value="${k}"${(RJ[o.alvo]||"tudo")===k?" selected":""}>${l}</option>`).join("")}</select></label>`:""}</div>
+
+  <section class="etapa">${etapa(1,"Escutar","o chat chega e é contado minuto a minuto","ok")}
+    <div class="termo ${tm.alerta?"quente":""}"><div><span class="hint" style="margin:0">${o.live?"último minuto completo":"último minuto da janela"} (${esc(tm.minuto||"")})</span><div class="tn">${n(tm.agora||0)}<small> msgs/min</small></div>
+      <b>${br(tm.x)}x o normal</b> <span class="hint" style="margin:0">(normal da janela: ${br(tm.normal)} por minuto)</span>${tm.alerta?`<div class="alerta">🔥 Chat ${br(tm.x)}x acima do normal agora</div>`:""}</div>
+      <div class="spk">${(tm.serie||[]).map((v,i)=>`<i title="${fC((tm.serie_inicio||0)+i*60)}: ${v} msgs" style="height:${Math.max(3,v/mxs*100)}%;${v>=2*tm.normal?"background:var(--hot)":""}"></i>`).join("")}</div></div>
+    ${(r.alertas||[]).length?`<div class="sub2">Picos do chat (2x o normal ou mais)</div><div class="alst">${r.alertas.slice(0,6).map(a=>`<div><b>${fC(a.t)}</b> · ${n(a.msgs)} msgs · <b style="color:var(--hot)">${br(a.x)}x</b>${linkT(vid,a.t)}<br><span class="hint" style="margin:0">${a.exemplos.slice(0,3).map(esc).join(" · ")}</span></div>`).join("")}</div>`:""}
+    ${o.live?marcosHTML(r,o):(Object.keys(r.marcos||{}).length?`<p class="hint">Marcadores: ${MARCOS.filter(([k])=>r.marcos[k]).map(([k,l])=>`${l.slice(2)} ${fC(r.marcos[k].t)}`).join(" · ")}</p>`:"")}
+  </section>
+
+  <section class="etapa">${etapa(2,"Interpretar","o código agrupa assuntos, atletas, reações, perguntas e memes","ok")}
+    <div class="g2">
+      <div class="bx"><div class="sub2">📈 Em ascensão <span class="hint" style="margin:0">últimos 5 min × 5 min anteriores</span></div>
+        ${(r.ascensao||[]).length?r.ascensao.map(a=>`<div class="asc"><b>${esc(a.tema)}</b> <span class="up">+${n(a.cresc)}%</span> <span class="hint" style="margin:0">${a.antes} → ${a.agora} msgs</span>${a.exemplos.length?`<div class="hint" style="margin:0">${a.exemplos.map(e=>"“"+esc(e)+"”").join(" · ")}</div>`:""}</div>`).join(""):'<p class="hint">Nenhum assunto subindo forte agora.</p>'}</div>
+      <div class="bx"><div class="sub2">🏆 Ranking de assuntos e atletas</div>
+        ${rk.map(x=>`<div class="rkl"><span>${esc(x.nome)} <span class="hint" style="margin:0">${x.tipo==="assunto"?"":"· "+esc(x.tipo)}</span></span><span class="tr"><i style="width:${x.pct/mxr*100}%;${x.tipo!=="assunto"?"background:var(--accent)":""}"></i></span><b>${br(x.pct)}%</b></div>`).join("")}
+        <p class="hint">% sobre ${n(r.n_limpas)} mensagens; uma mensagem pode ter mais de um assunto. ${br(r.com_tema_pct)}% das mensagens caíram em algum assunto.</p></div>
+    </div>
+    <div class="g2">
+      <div class="bx"><div class="sub2">☁️ Nuvem de palavras</div><div class="nuvem">${nv.map((w,i)=>`<span title="${n(w.n)} mensagens" style="font-size:${13+Math.round((w.n-mnn)/Math.max(1,mxn-mnn)*26)}px;${i%3===0?"color:var(--deep)":i%3===1?"color:var(--hot)":""}">${esc(w.p)}</span>`).join(" ")}</div>
+        <p class="hint">Sem spam, sem “kkk”, sem palavras vazias e sem nome do canal. Cada mensagem conta uma vez por palavra.</p></div>
+      <div class="bx"><div class="sub2">😮 Reações do público</div>
+        <div class="chips">${Object.entries(rc.pct||{}).map(([k,v])=>`<span class="chip"><i class="sw" style="background:${cores[k]}"></i>${k} <b>${br(v)}%</b></span>`).join("")}</div>
+        <div class="reac">${colunas.map(c=>`<div title="${fC(ini+c.i*60)}">${Object.keys(pm).map(k=>`<i style="height:${c.tot[k]/mxc*100}%;background:${cores[k]}"></i>`).join("")}</div>`).join("")}</div>
+        <div class="eixo"><span>${fC(ini)}</span><span>${fC(ini+(nm-1)*60)}</span></div>
+        ${(r.picos_reacao||[]).slice(0,3).map(p=>`<div class="hint" style="margin:2px 0">${fC(p.t)} · ${esc(p.reacao)} em ${p.pct}% das mensagens do minuto${linkT(vid,p.t)}</div>`).join("")}
+        <p class="hint">Por palavras e emojis. Ironia engana o código: o briefing com IA corrige o contexto.</p></div>
+    </div>
+    <div class="g2">
+      <div class="bx"><div class="sub2">❓ Perguntas recorrentes</div>${(r.perguntas||[]).length?`<ol class="top10">${r.perguntas.slice(0,8).map(p=>`<li>“${esc(p.texto)}” <b>× ${n(p.n)}</b> <span class="hint" style="margin:0">desde ${fC(p.t)}</span></li>`).join("")}</ol>`:'<p class="hint">Nenhuma pergunta repetida.</p>'}<p class="hint">Perguntas parecidas são agrupadas (mesmas palavras principais).</p></div>
+      <div class="bx"><div class="sub2">😂 Memes e bordões</div>${(r.bordoes||[]).length?`<ol class="top10">${r.bordoes.slice(0,8).map(b=>`<li>“${esc(b.frase)}” <b>${n(b.pessoas)} pessoas</b> <span class="hint" style="margin:0">desde ${fC(b.t)}</span></li>`).join("")}</ol>`:'<p class="hint">Nenhuma frase repetida por muita gente.</p>'}<p class="hint">Frases curtas repetidas por pessoas diferentes (não conta a mesma pessoa repetindo).</p></div>
+    </div>
+  </section>
+
+  <section class="etapa">${etapa(3,"Direcionar","sugestões para a produção validar","ia")}
+    ${(r.sugestoes_apresentador||[]).length?`<div class="sub2">🎙️ Sugestão de fala para o apresentador <span class="hint" style="margin:0">(montada pelo código a partir do que está subindo)</span></div>${r.sugestoes_apresentador.map(s=>`<p class="fala">“${esc(s)}” <button class="linkbtn" data-copiar="${esc(s)}">copiar</button></p>`).join("")}`:""}
+    <div class="sub2">📝 Mini briefing com IA <span class="hint" style="margin:0">(só gera quando você clica, para não gastar cota)</span></div>
+    <div class="row">${(o.live?[["agora","⚡ Briefing agora (últimos 10 min)"],["pre","Pré-jogo"],["intervalo","Intervalo (1º tempo)"],["pos","Pós-jogo (tudo)"]]:[["pos","Pós-jogo (tudo)"],["intervalo","Intervalo (1º tempo)"]]).map(([k,l],i)=>`<button class="btn ${i?"alt":""}" data-brief="${k}" data-alvo="${esc(o.alvo)}" data-modo="${o.live?"live":"hist"}">${l}</button>`).join("")}</div>
+    <div class="briefst" id="bst_${esc(o.alvo)}"></div>
+    ${brief.length?brief.map(b=>briefHTML(b,vid)).join(""):'<p class="hint">Nenhum briefing gerado ainda.</p>'}
+  </section>
+
+  <section class="etapa">${etapa(4,"Ativar","quadros para a transmissão e ações para as redes","ok")}
+    <div class="sub2">📺 Quadros prontos para a transmissão</div>
+    <div class="quadros">${quadroHTML("radar",q.radar,vid,o.alvo)}${quadroHTML("quer_saber",q.quer_saber,vid,o.alvo)}${quadroHTML("craque",q.craque,vid,o.alvo)}${quadroHTML("parou",q.parou,vid,o.alvo)}${quadroHTML("palavra",q.palavra,vid,o.alvo)}${quadroHTML("decidiu",q.decidiu,vid,o.alvo)}</div>
+    <div class="sub2" style="margin-top:14px">📲 Do chat para as redes sociais</div>
+    <div class="tabw"><table class="soc"><thead><tr><th>Sinal do chat</th><th>Ação sugerida</th><th>Formato</th><th>Evidência</th></tr></thead><tbody>
+      ${(r.social||[]).map(s=>`<tr class="${s.falta?"falta":""}"><td><b>${esc(s.sinal)}</b></td><td>${esc(s.acao)}</td><td>${esc(s.formato)}</td><td>${esc(s.evidencia)}${linkT(vid,s.t)}</td></tr>`).join("")||'<tr><td colspan="4" class="hint">Nenhum sinal forte ainda.</td></tr>'}</tbody></table></div>
+    <p class="hint">A produção valida antes de publicar: o Radar prioriza, não substitui o feeling do time.</p>
+  </section>`;
+}
+function marcosHTML(r,o){const m=r.marcos||{};return `<div class="sub2">⏱ Marcadores do jogo <span class="hint" style="margin:0">(aperte na hora: o Radar separa pré-jogo, 1º tempo, intervalo, 2º tempo e pós-jogo)</span></div>
+  <div class="row">${MARCOS.map(([k,l])=>`<button class="btn ${m[k]?"":"alt"}" data-marco="${k}" data-alvo="${esc(o.alvo)}">${l}${m[k]?` · ${fC(m[k].t)}`:""}</button>`).join("")}${Object.keys(m).length?`<button class="linkbtn" data-marco="limpar" data-alvo="${esc(o.alvo)}">limpar</button>`:""}</div>`}
+function briefHTML(b,vid){const tit={agora:"⚡ Briefing agora",pre:"Pré-jogo",intervalo:"Intervalo",pos:"Pós-jogo"}[b.tipo]||b.tipo;
+  return `<div class="brief"><div class="bhd"><b>${tit}</b> <span class="hint" style="margin:0">janela ${esc(b.janela||"")} · gerado às ${new Date(b.criado_em*1000).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</span></div>
+  <p><b>O que aconteceu:</b> ${esc(b.o_que_aconteceu||"")}</p>
+  ${(b.mobilizou||[]).length?`<p><b>O que mobilizou o chat:</b></p><ul>${b.mobilizou.map(x=>`<li>${esc(x.assunto)} <span class="hint" style="margin:0">(${esc(x.evidencia||"")})</span></li>`).join("")}</ul>`:""}
+  ${(b.transmissao||[]).length?`<p><b>Para a transmissão:</b></p>${b.transmissao.map(x=>`<p class="fala">“${esc(x.fala_apresentador)}” <button class="linkbtn" data-copiar="${esc(x.fala_apresentador)}">copiar</button><br><span class="hint" style="margin:0">${esc(x.por_que||"")}</span></p>`).join("")}`:""}
+  ${(b.social||[]).length?`<p><b>Para as redes:</b></p><ul>${b.social.map(x=>`<li><b>${esc(x.formato||"")}</b> · ${esc(x.acao)} <span class="hint" style="margin:0">(${esc(x.evidencia||"")})</span></li>`).join("")}</ul>`:""}
+  ${b.cuidado?`<p class="hint">⚠ ${esc(b.cuidado)}</p>`:""}</div>`}
+function quadroCorpo(k,x,vid,grande){
+  if(!x)return "";
+  if(k==="radar")return (x.itens||[]).length?`<ol class="qlist">${x.itens.map(i=>`<li><span>${esc(i.nome)}</span><b>${br(i.pct)}%</b></li>`).join("")}</ol>`:"<p>Sem dados</p>";
+  if(k==="quer_saber")return (x.itens||[]).length?`<ol class="qlist">${x.itens.map(i=>`<li><span>“${esc(i.texto)}”</span><b>×${n(i.n)}</b></li>`).join("")}</ol>`:"<p>Nenhuma pergunta repetida</p>";
+  if(k==="craque")return x.nome?`<div class="qbig">${esc(x.nome)}</div><p>${n(x.positivas)} mensagens de elogio ou entusiasmo</p><p class="qcrit">Critério: ${esc(x.criterio)}</p>`:"<p>Ainda sem atleta com elogios suficientes</p>";
+  if(k==="parou")return `<div class="qbig">${fC(x.t)}</div><p>${n(x.msgs)} mensagens no minuto · ${br(x.x)}x o normal</p>${(x.exemplos||[]).slice(0,grande?4:2).map(e=>`<p class="qq">“${esc(e)}”</p>`).join("")}${grande?"":linkT(vid,x.t)}`;
+  if(k==="palavra")return x.palavra?`<div class="qbig">“${esc(x.palavra)}”</div><p>${n(x.n)} pessoas diferentes escreveram</p><p class="qcrit">Critério: ${esc(x.criterio)}</p>`:"<p>Sem dados</p>";
+  if(k==="decidiu")return `${x.sugestao?`<p class="qbig2">${esc(x.sugestao)}</p><p class="qcrit">Enquete sugerida a partir do assunto mais debatido</p>`:"<p>Nenhum debate forte para virar enquete</p>"}${grande?"":`<p class="qcrit">${n(x.enquetes_no_chat||0)} enquete(s) apareceram no chat. ${esc(x.nota||"")}</p>`}`;
+  return "";
+}
+function quadroHTML(k,x,vid,alvo){if(!x)return "";return `<div class="quadro"><div class="qtit">${esc(x.titulo)}${k==="decidiu"?' <span class="tag prop">parcial</span>':""}</div>${quadroCorpo(k,x,vid,false)}<button class="linkbtn" data-telao="${k}" data-alvo="${esc(alvo)}">📺 modo telão</button></div>`}
+function telao(k,x){
+  let t=$("telao");if(!t){t=document.createElement("div");t.id="telao";t.className="telao";document.body.appendChild(t);t.onclick=e=>{if(e.target.dataset.fechar!==undefined||e.target===t)t.hidden=true};document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("telao"))$("telao").hidden=true})}
+  t.innerHTML=`<div class="tbox"><div class="ttop"><span>AO VIVO · CHAT</span><button class="btn alt" data-fechar>Fechar ✕</button></div><h2>${esc(x.titulo)}</h2><div class="tcorpo">${quadroCorpo(k,x,null,true)}</div><div class="trod">Dados do chat ao vivo · simulação de como o quadro apareceria na transmissão</div></div>`;t.hidden=false;
+}
+window.RDADOS={};
+function pintarRadar(el,r,o){window.RDADOS[o.alvo]=r;el.innerHTML=radarHTML(r,o)}
+async function radarLive(cid){
+  const box=document.getElementById("cap_"+cid);if(!box)return;
+  let el=box.querySelector(".capRadar");if(!el){el=document.createElement("div");el.className="capRadar";box.appendChild(el)}
+  try{const r=await (await fetch(`/api/live/${cid}/radar?janela=${RJ[cid]||"tudo"}`)).json();const st=await (await fetch("/api/live/"+cid)).json();
+    el.innerHTML=`<h3 class="rtit">📡 Radar da Torcida · ao vivo <span class="hint" style="margin:0;font-family:var(--body);text-transform:none">atualiza a cada 30 s · sem gastar IA</span></h3>`;
+    const d=document.createElement("div");el.appendChild(d);pintarRadar(d,{...r,marcos:r.marcos||st.marcos||{}},{live:true,alvo:cid,janelas:FASES_R.map(f=>f[0]),briefings:st.briefings||[]});
+    if(st.status!=="capturando"){delete window.radarTimer[cid];return}
+  }catch(e){}
+  window.radarTimer[cid]=setTimeout(()=>radarLive(cid),30000);
+}
+window.radarTimer={};
+function radarResultado(c){
+  const el=$("radarBox");if(!el)return;
+  $("radarCard").hidden=!c.radar;if(!c.radar)return;
+  const fases=Object.keys(c.radar_fases||{});const alvo="h_"+c.id;
+  const r=(RJ[alvo]&&RJ[alvo]!=="tudo"&&(c.radar_fases||{})[RJ[alvo]])||c.radar;
+  window.HIST_ATUAL=c;
+  pintarRadar(el,{...r,marcos:c.marcos||{}},{live:false,alvo,janelas:fases.length?["tudo",...fases]:null,briefings:c.briefings||[]});
+}
+document.addEventListener("change",e=>{
+  if(!e.target.classList.contains("rjan"))return;const alvo=e.target.dataset.alvo;RJ[alvo]=e.target.value;
+  if(alvo.startsWith("h_"))radarResultado(window.HIST_ATUAL);else{clearTimeout(window.radarTimer[alvo]);radarLive(alvo)}
+});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.copiar){navigator.clipboard&&navigator.clipboard.writeText(d.copiar);b.textContent="copiado ✓";setTimeout(()=>b.textContent="copiar",1500);return}
+  if(d.telao){const r=window.RDADOS[d.alvo];if(r&&r.quadros)telao(d.telao,r.quadros[d.telao]);return}
+  if(d.marco){b.disabled=true;try{await fetch(`/api/live/${d.alvo}/marcar`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({marco:d.marco})})}catch(_){}clearTimeout(window.radarTimer[d.alvo]);radarLive(d.alvo);return}
+  if(d.brief){const st=document.getElementById("bst_"+d.alvo);b.disabled=true;st.innerHTML='<span class="spin"></span> A IA está escrevendo o briefing (uns 10 a 30 segundos)...';
+    const url=d.modo==="live"?`/api/live/${d.alvo}/briefing`:`/api/historico/${d.alvo.slice(2)}/briefing`;
+    try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tipo:d.brief})});const j=await r.json();
+      if(!r.ok)throw new Error(j.detail||"erro");
+      if(d.modo==="live"){clearTimeout(window.radarTimer[d.alvo]);radarLive(d.alvo)}else{window.HIST_ATUAL.briefings=j;radarResultado(window.HIST_ATUAL)}
+    }catch(err){st.innerHTML=`<span style="color:var(--hot)">${esc(err.message)}</span>`;b.disabled=false}}
+});
+
 const br=x=>x==null?"–":String(x).replace(".",",");
 function show(c){
   if(!c.momentos){$("res").hidden=true;return status("Esta análise é de uma versão antiga do site.","err")}
@@ -402,7 +685,7 @@ function show(c){
   if(chat&&c.linha&&c.linha.length){const de=c.offset||0,ate=de+c.linha.length*c.passo;$("rtitle").textContent+=` · chat capturado de ${fT(de)} a ${fT(ate)} da live`}
   $("atualizadaBox").innerHTML=(c.atualizada||[]).length?`<div class="alert" style="border-left-color:var(--accent)"><b>Análise feita numa versão anterior do site, atualizada automaticamente para o layout novo.</b> Ficou faltando: ${c.atualizada.map(esc).join("; ")}.${c.fonte!=="chat"&&c.link&&c.link!=="demo"?` <button class="linkbtn" id="refazerAqui" type="button">Refazer esta análise com tudo (usa a cota)</button>`:c.fonte==="chat"?" O chat de uma live que já acabou não pode ser capturado de novo; as próximas capturas já saem completas.":""}</div>`:"";
   if($("refazerAqui"))$("refazerAqui").onclick=()=>{modo("com");$("link").value=c.link;$("titulo").value="";window.scrollTo({top:0,behavior:"smooth"});start(c.link)};
-  renderResumo(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
+  renderResumo(c);radarResultado(c);renderSobre(c);renderTemas(c);$("barra").innerHTML="";
   renderPauta(c);
   renderTempo(c);renderPV(c);renderComunidade(c);
   renderCanal(c.canal);
@@ -590,7 +873,7 @@ function detCurtidasLista(c){
   const vid=(c.video||{}).id,lk=t=>vid&&vid!=="demo"?` · <a href="https://youtu.be/${vid}?t=${Math.max(0,t-30)}" target="_blank" rel="noopener">assistir</a>`:"";
   return `<details class="abre" style="margin-top:12px"><summary><h3 class="sub" style="margin:0"><span class="seta">▸</span> ${q.length} momentos com MAIS curtidas <span class="hint" style="font-size:13px;color:var(--hot)">clique para abrir</span></h3></summary>
    <div class="det"><p class="hint" style="margin:0 0 6px">Curtidas medidas a cada 1 minuto. O gráfico completo está em "Curtidas", na nota acima.</p>
-   <ol class="top10">${q.map(x=>`<li><b>${fC(x.de)} – ${fC(x.ate)}</b> · <b style="color:#1d7a46">+${n(x.ganho)}</b> curtidas (${n(x.por_min)} por minuto)${lk(x.de)}</li>`).join("")}</ol></div></details>`;
+   <ol class="top10">${q.map(x=>`<li><b>${fC(x.de)} – ${fC(x.ate)}</b> · <b style="color:#00A651">+${n(x.ganho)}</b> curtidas (${n(x.por_min)} por minuto)${lk(x.de)}</li>`).join("")}</ol></div></details>`;
 }
 function detSaidas(c){
   const q=(c.audiencia||{}).saidas_top||[];
@@ -613,7 +896,7 @@ function renderComunidade(c){
   const modo={membros_confirmado:["🔒","Chat SÓ PARA MEMBROS em parte da live",`O YouTube avisou que o modo só para membros foi ligado (${per}). Nesse período, quem não é membro não podia comentar.`,"var(--hot)"],
     membros_provavel:["🔒","Chat provavelmente SÓ PARA MEMBROS",`${br(m.pct_membros)}% das mensagens vieram de membros. O modo deve ter sido ligado antes de a captura começar.`,"var(--hot)"],
     restrito_provavel:["🐢","Chat provavelmente restrito (modo lento ou só inscritos)","Pouquíssimas mensagens para o tamanho da audiência. O YouTube não informa esses modos pela API; é uma suspeita pelos números.","#b37400"],
-    aberto:["💬","Chat aberto","Qualquer pessoa podia comentar durante a captura.","#1d7a46"]}[m.modo]||["💬","Chat","",""];
+    aberto:["💬","Chat aberto","Qualquer pessoa podia comentar durante a captura.","#00A651"]}[m.modo]||["💬","Chat","",""];
   const sv=Object.entries(m.super_valor||{}).map(([moe,v])=>(moe==="BRL"?"R$ ":moe+" ")+String(v.toFixed?v.toFixed(2):v).replace(".",",")).join(" + ");
   const t=(v,l,d)=>`<div class="stat"><b>${v}</b><span style="display:block">${l}</span>${d?`<div class="hint" style="margin:3px 0 0;font-size:12px;color:var(--hot)">${d}</div>`:""}</div>`;
   $("comBox").innerHTML=`<div class="tl"><h3 style="font-size:20px">Comunidade do chat <span class="badge code">estilo mLabs</span></h3>
@@ -633,7 +916,7 @@ function renderComunidade(c){
    </div></div>`;
 }
 function htmlAvaliacao(c){
-  const av=c.avaliacao,cor=x=>x==null?"var(--muted)":x>=7?"#1d7a46":x>=5.6?"#b37400":"var(--hot)";
+  const av=c.avaliacao,cor=x=>x==null?"var(--muted)":x>=7?"#00A651":x>=5.6?"#b37400":"var(--hot)";
   const vid=(c.video||{}).id,lk=t=>t!=null&&vid&&vid!=="demo"?` <a href="https://youtu.be/${vid}?t=${Math.max(0,t-20)}" target="_blank" rel="noopener">▶ assistir</a>`:"";
   const barra=(v)=>`<span class="tr"><i style="width:${v==null?0:v*10}%;background:${cor(v)}"></i></span>`;
   const linhaItem=(i,qual)=>`<div class="aitem"><div class="ahead"><span>${esc(i.nome)} <span class="hint" style="margin:0">peso ${i.peso}%</span></span>${barra(i.nota)}<b style="color:${cor(i.nota)}">${i.nota==null?"–":br(i.nota)}</b></div>
@@ -647,7 +930,7 @@ function htmlAvaliacao(c){
      <div class="ablocos"><div class="ablk"><span>Desempenho quantitativo <b>60%</b></span><b style="font-size:30px;color:${cor(av.quant)}">${av.quant==null?"–":br(av.quant)}</b><span class="hint" style="margin:0">números reais da live, calculados pelo código</span></div>
        <div class="ablk"><span>Qualidade qualitativa <b>40%</b></span><b style="font-size:30px;color:${cor(av.qual)}">${av.qual==null?"–":br(av.qual)}</b><span class="hint" style="margin:0">análise do conteúdo pela IA${av.narracao_ouvida?" (com a narração)":" (só pelo chat)"}</span></div>
        <div class="hint" style="grid-column:1/-1;margin:0">Nota = quantitativo × 0,6 + qualitativo × 0,4${av.quant!=null&&av.qual!=null?` = ${br(av.quant)} × 0,6 + ${br(av.qual)} × 0,4 = <b>${br(av.nota)}</b>`:""}</div></div></div>
-   ${cmp.ultima?`<div class="acomp"><b>Comparação com a live anterior do canal:</b> ${esc(cmp.ultima.titulo||"")} teve <b>${br(cmp.ultima.nota)}</b>/10 → esta live <b>${br(av.nota)}</b>/10 · evolução <b style="color:${cmp.evolucao>0?"#1d7a46":cmp.evolucao<0?"var(--hot)":"var(--muted)"}">${cmp.evolucao>0?"+":""}${br(cmp.evolucao)}</b> ponto(s)
+   ${cmp.ultima?`<div class="acomp"><b>Comparação com a live anterior do canal:</b> ${esc(cmp.ultima.titulo||"")} teve <b>${br(cmp.ultima.nota)}</b>/10 → esta live <b>${br(av.nota)}</b>/10 · evolução <b style="color:${cmp.evolucao>0?"#00A651":cmp.evolucao<0?"var(--hot)":"var(--muted)"}">${cmp.evolucao>0?"+":""}${br(cmp.evolucao)}</b> ponto(s)
      ${(cmp.deltas||[]).length?`<div class="chips" style="margin-top:6px">${cmp.deltas.map(d=>`<span class="chip">${d.dif>0?"▲":d.dif<0?"▼":"="} ${esc(d.nome)} ${br(d.antes)} → ${br(d.agora)}</span>`).join("")}</div>`:""}
      ${(cmp.anteriores||[]).length>1?`<p class="hint" style="margin:6px 0 0">Lives anteriores avaliadas: ${cmp.anteriores.map(x=>`${esc((x.titulo||"").slice(0,40))} (${br(x.nota)})`).join(" · ")}</p>`:""}</div>`:`<p class="hint">Comparação entre lives: aparece a partir da 2ª live deste canal avaliada pelo site.</p>`}
    <h3 class="sub">Métricas quantitativas (60%)</h3>${(av.itens_quant||[]).map(i=>linhaItem(i,false)).join("")}
@@ -663,7 +946,7 @@ function htmlAvaliacao(c){
 }
 function renderResumo(c){
   const nt=c.nota,chat=c.fonte==="chat";
-  const cor=x=>x>=6.5?"#1d7a46":x>=4.5?"#b37400":"var(--hot)";
+  const cor=x=>x>=6.5?"#00A651":x>=4.5?"#b37400":"var(--hot)";
   const novo=nt&&nt.modelo===2;
   $("notaBox").innerHTML=nt?`<div class="nota"><div><div class="n" style="color:${nt.nota==null?"var(--muted)":cor(nt.nota)}">${nt.nota==null?"–":br(nt.nota)}<small>/10</small></div><b style="text-transform:uppercase">${novo?esc(nt.rotulo):"engajamento "+esc(nt.rotulo)}</b>${novo?`<div class="regua"><span>0</span><span>5</span><span>10</span></div><div class="hint" style="margin:2px 0 0;font-size:12px">metade do normal · normal do canal · dobro</div>`:""}</div>
     <div>${nt.partes.map(p=>{const det=p.chave==="curtidas"?detCurtidas(c):p.chave==="momentos"?detMomentos(c):"";
